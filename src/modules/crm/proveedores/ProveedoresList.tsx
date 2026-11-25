@@ -15,6 +15,7 @@ import { useProveedores, useEliminarProveedor } from "./useProveedores";
 import { ProveedorDialog } from "./ProveedorDialog";
 import { ProveedorFichaDialog } from "./ProveedorFichaDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import type { Proveedor } from "@/types/database";
 
 export function ProveedoresList() {
@@ -29,7 +30,7 @@ export function ProveedoresList() {
   const [provEliminar, setProvEliminar] = useState<Proveedor | null>(null);
   const [provFicha, setProvFicha] = useState<Proveedor | null>(null);
 
-  const puedeEditar = profile && ["Direccion", "Operaciones", "Paniol", "Contabilidad"].includes(profile.area);
+  const puedeEditar = puedeEditarModulo(profile, "/crm", ["Direccion", "Operaciones", "Paniol", "Contabilidad"]);
 
   // Listado de rubros únicos
   const rubrosDisponibles = useMemo(() => {

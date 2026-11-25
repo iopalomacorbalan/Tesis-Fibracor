@@ -12,6 +12,7 @@ import { useReportes, useEliminarReporte } from "./useReportes";
 import { ReporteDialog } from "./ReporteDialog";
 import { ReporteDetalle } from "./ReporteDetalle";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { formatDate } from "@/lib/utils";
 import type { ReporteConRelaciones } from "@/types/database";
 
@@ -29,7 +30,7 @@ export default function ReportesPage() {
 
   const puedeEliminar = profile && ["Direccion", "Operaciones"].includes(profile.area);
   // Direccion/Operaciones editan cualquiera. Los técnicos editan solo los propios.
-  const puedeEditarSiempre = profile && ["Direccion", "Operaciones"].includes(profile.area);
+  const puedeEditarSiempre = puedeEditarModulo(profile, "/reportes", ["Direccion", "Operaciones"]);
 
   const filtered = useMemo(() => {
     return reportes.filter(r => {

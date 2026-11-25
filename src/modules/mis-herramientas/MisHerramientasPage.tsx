@@ -22,6 +22,7 @@ import {
 } from "@/modules/asignaciones-personales/useAsignacionesPersonales";
 import { useTecnicos } from "@/modules/obras/useUsuarios";
 import { useAuth } from "@/lib/auth";
+import { puedeVerModulo, puedeEditarModulo } from "@/lib/permisos";
 import { cn } from "@/lib/utils";
 
 interface HerramientaAsignada {
@@ -36,13 +37,15 @@ export default function MisHerramientasPage() {
   const { profile } = useAuth();
   const { data: tecnicos = [] } = useTecnicos();
 
-  const esResponsable = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const esResponsable = puedeVerModulo(profile, "/mis-herramientas", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
+  // Un tecnico solo ve lo suyo, salvo que tenga un permiso a medida para ver todo
+  const esTecnicoPuro = profile?.area === "Tecnico" && !esResponsable;
   // Si soy técnico, solo veo las mías. Si soy responsable, puedo elegir.
   const [tecnicoSelId, setTecnicoSelId] = useState<string | null>(
-    profile?.area === "Tecnico" ? profile.id : null
+    esTecnicoPuro ? profile.id : null
   );
 
-  const tecnicoIdAUsar = profile?.area === "Tecnico"
+  const tecnicoIdAUsar = esTecnicoPuro
     ? profile.id
     : (tecnicoSelId || profile?.id || null);
 
@@ -55,8 +58,8 @@ export default function MisHerramientasPage() {
   const [cantDevolver, setCantDevolver] = useState<number>(0);
   const [motivoDevolver, setMotivoDevolver] = useState("");
 
-  const puedePaniol = profile && ["Paniol", "Direccion", "Operaciones"].includes(profile.area);
-  const esTecnicoActual = profile?.area === "Tecnico" && profile.id === tecnicoIdAUsar;
+  const puedePaniol = puedeEditarModulo(profile, "/mis-herramientas", ["Paniol", "Direccion", "Operaciones"]);
+  const esTecnicoActual = esTecnicoPuro && profile.id === tecnicoIdAUsar;
 
   const [herramientaDevolver, setHerramientaDevolver] = useState<HerramientaAsignada | null>(null);
 
@@ -73,10 +76,10 @@ export default function MisHerramientasPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-3">
             <Wrench className="h-8 w-8 text-primary" />
-            {profile?.area === "Tecnico" ? "Mis herramientas" : "Herramientas asignadas"}
+            {esTecnicoPuro ? "Mis herramientas" : "Herramientas asignadas"}
           </h1>
           <p className="text-muted-foreground mt-1">
-            {profile?.area === "Tecnico"
+            {esTecnicoPuro
               ? "Lo que tenés en tu poder ahora"
               : "Auditá qué tiene cada técnico"}
           </p>
@@ -126,7 +129,7 @@ export default function MisHerramientasPage() {
           <CardContent className="p-4">
             <div className="text-xs text-muted-foreground uppercase tracking-wider">Persona</div>
             <div className="text-base font-semibold mt-1 truncate">
-              {profile?.area === "Tecnico"
+              {esTecnicoPuro
                 ? profile.nombre
                 : (tecnicoSeleccionado?.nombre ?? profile?.nombre ?? "—")}
             </div>
@@ -170,7 +173,7 @@ export default function MisHerramientasPage() {
                   </div>
 
                   {/* Solo el técnico dueño puede devolver, o pañol+ */}
-                  {(profile?.area === "Tecnico" && profile.id === tecnicoIdAUsar) || esResponsable ? (
+                  {(esTecnicoPuro && profile.id === tecnicoIdAUsar) || esResponsable ? (
                     <Button
                       variant="outline"
                       size="sm"

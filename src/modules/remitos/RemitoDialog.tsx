@@ -21,6 +21,7 @@ import { useObras } from "@/modules/obras/useObras";
 import { useClientes } from "@/modules/crm/clientes/useClientes";
 import { useInventario } from "@/modules/stock/useInventario";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { cn, formatDate } from "@/lib/utils";
 import type { RemitoConRelaciones } from "@/types/database";
 
@@ -49,7 +50,7 @@ type ItemDraft = {
 export function RemitoDialog({ open, onOpenChange, remito, obraIdFijo }: Props) {
   const isEdit = !!remito;
   const { profile } = useAuth();
-  const puedeEditarItems = profile && ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"].includes(profile.area);
+  const puedeEditarItems = puedeEditarModulo(profile, "/remitos", ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"]);
   const { data: obras = [] } = useObras();
   const { data: clientes = [] } = useClientes();
   const { data: inventario = [] } = useInventario();

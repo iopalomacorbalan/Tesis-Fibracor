@@ -9,6 +9,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
+import { puedeVerModulo } from "@/lib/permisos";
 import { Navigate } from "react-router-dom";
 import { formatDate } from "@/lib/utils";
 import {
@@ -24,7 +25,7 @@ export default function ItemsRevisionPage() {
   const reactivar = useReactivarItem();
   const darBaja = useDarBajaItem();
 
-  const puedeAcceder = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const puedeAcceder = puedeVerModulo(profile, "/items-revision", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
   if (profile && !puedeAcceder) {
     return <Navigate to="/" replace />;
   }

@@ -15,6 +15,7 @@ import { useSolicitudes, useCancelarSolicitud } from "./useSolicitudes";
 import { SolicitudDialog } from "./SolicitudDialog";
 import { SolicitudDetalle } from "./SolicitudDetalle";
 import { useAuth } from "@/lib/auth";
+import { puedeVerModulo, veTodo } from "@/lib/permisos";
 import { cn, formatDate } from "@/lib/utils";
 import type { SolicitudConRelaciones, EstadoSolicitud, PrioridadSol } from "@/types/database";
 
@@ -42,8 +43,8 @@ export default function SolicitudesPage() {
   const [solDetalle, setSolDetalle] = useState<SolicitudConRelaciones | null>(null);
   const [solCancelar, setSolCancelar] = useState<SolicitudConRelaciones | null>(null);
 
-  const esTecnico = profile?.area === "Tecnico";
-  const esResponsable = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const esTecnico = profile?.area === "Tecnico" && !veTodo(profile, "/solicitudes");
+  const esResponsable = puedeVerModulo(profile, "/solicitudes", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
 
   const filtered = useMemo(() => {
     return solicitudes.filter(s => {

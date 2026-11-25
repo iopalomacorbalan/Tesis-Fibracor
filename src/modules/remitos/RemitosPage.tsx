@@ -16,6 +16,7 @@ import { RemitoDialog } from "./RemitoDialog";
 import { RemitoExportarDialog } from "./RemitoExportarDialog";
 import { RemitoQRDialog } from "./RemitoQRDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { formatDate, cn } from "@/lib/utils";
 import type { RemitoConRelaciones } from "@/types/database";
 
@@ -32,7 +33,7 @@ export default function RemitosPage() {
   const [remExportar, setRemExportar] = useState<RemitoConRelaciones | null>(null);
   const [remQR, setRemQR] = useState<RemitoConRelaciones | null>(null);
 
-  const puedeCrear = profile && ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"].includes(profile.area);
+  const puedeCrear = puedeEditarModulo(profile, "/remitos", ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"]);
   const puedeEditar = puedeCrear;
   const puedeEliminar = profile && ["Direccion", "Operaciones"].includes(profile.area);
 

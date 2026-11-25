@@ -9,7 +9,7 @@
 // Acciones (body JSON):
 //   { accion: "crear", email, password, nombre, area, telefono?, modulos_custom? }
 //   { accion: "editar", id, nombre?, area?, telefono?, activo?, modulos_custom? }
-// modulos_custom = permisos puntuales por sección ({ "/crm": true, "/compras": false }); solo Dirección.
+// modulos_custom = permisos puntuales por sección ({ "/crm": "ver", "/remitos": "editar", "/compras": false }); solo Dirección.
 //   { accion: "cambiar_password", id, password }
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -67,14 +67,14 @@ function validarArea(area: string, solicitante: { area: string }) {
   }
 }
 
-// Solo Dirección personaliza permisos. Se guarda únicamente { "/ruta": true|false }.
+// Solo Dirección personaliza permisos. Se guarda únicamente { "/ruta": false | "ver" | "editar" }.
 function limpiarPermisos(valor: unknown, solicitante: { area: string }) {
   if (solicitante.area !== "Direccion") throw new HttpError(403, "Solo Dirección puede personalizar permisos");
   if (valor === null || valor === undefined) return null;
   if (typeof valor !== "object" || Array.isArray(valor)) throw new HttpError(400, "Permisos inválidos");
-  const limpio: Record<string, boolean> = {};
+  const limpio: Record<string, boolean | string> = {};
   for (const [ruta, v] of Object.entries(valor as Record<string, unknown>)) {
-    if (!ruta.startsWith("/") || !/^[a-z0-9/-]*$/.test(ruta.slice(1)) || ruta === "/usuarios" || typeof v !== "boolean") {
+    if (!ruta.startsWith("/") || !/^[a-z0-9/-]*$/.test(ruta.slice(1)) || ruta === "/usuarios" || !(v === false || v === true || v === "ver" || v === "editar")) {
       throw new HttpError(400, `Permiso inválido: ${ruta}`);
     }
     limpio[ruta] = v;
