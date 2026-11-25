@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import type { Usuario, UserArea } from "@/types/database";
+import type { Usuario, UserArea, PermisosCustom } from "@/types/database";
 
 const KEY = "usuarios-gestion";
 
@@ -49,6 +49,7 @@ export type CrearUsuarioInput = {
   password: string;
   area: UserArea;
   telefono?: string;
+  modulos_custom?: PermisosCustom | null;
 };
 
 export function useCrearUsuario() {
@@ -65,6 +66,7 @@ export type EditarUsuarioInput = {
   area?: UserArea;
   telefono?: string;
   activo?: boolean;
+  modulos_custom?: PermisosCustom | null;
 };
 
 export function useEditarUsuario() {

@@ -5,6 +5,7 @@ import {
   Users, ClipboardList, LogOut, Wrench, ScrollText, CalendarDays, Clock, Wallet, Images, HardDriveDownload, ShieldCheck, ChevronDown, UserCog, CalendarCheck,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import type { PermisosCustom } from "@/types/database";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -66,11 +67,29 @@ const RUTAS_PESTANA: { to: string; roles: string[] }[] = [
  * ¿El área puede entrar a esta ruta? Usa los mismos roles que el menú,
  * para que una pantalla oculta tampoco se pueda abrir escribiendo la URL.
  */
-export function puedeVerRuta(pathname: string, area: string | undefined): boolean {
+export function puedeVerRuta(pathname: string, area: string | undefined, custom?: PermisosCustom): boolean {
   const reglas = [...NAV.map(n => ({ to: n.to, roles: n.roles })), ...RUTAS_PESTANA];
   const regla = reglas.find(n => n.to !== "/" && (pathname === n.to || pathname.startsWith(n.to + "/")));
-  if (!regla?.roles) return true;
+  if (!regla) return true;
+  // Permiso puntual de la persona: manda sobre lo que le correspondería por área
+  const puntual = custom?.[regla.to];
+  if (typeof puntual === "boolean") return puntual;
+  if (!regla.roles) return true;
   return !!area && regla.roles.includes(area);
+}
+
+/** Secciones que Dirección puede habilitar o quitar a una persona (Usuarios queda siempre por área). */
+export const MODULOS_CONFIGURABLES: { to: string; label: string; group: string }[] = [
+  ...NAV.filter(n => n.to !== "/" && n.to !== "/usuarios").map(n => ({ to: n.to, label: n.label, group: n.group })),
+  { to: "/movimientos", label: "Stock › Movimientos", group: "Operaciones" },
+  { to: "/items-revision", label: "Stock › En revisión", group: "Operaciones" },
+  { to: "/asignaciones-personales", label: "Herramientas › Asignaciones diarias", group: "Operaciones" },
+];
+
+/** ¿Esta sección le corresponde al área sin personalizar? */
+export function accesoPorArea(to: string, area: string): boolean {
+  const roles = [...NAV, ...RUTAS_PESTANA].find(n => n.to === to)?.roles;
+  return !roles || roles.includes(area);
 }
 
 function estaActivo(pathname: string, to: string) {
@@ -105,7 +124,9 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const userArea = profile?.area;
 
-  const visible = NAV.filter(n => !n.roles || (userArea && n.roles.includes(userArea)));
+  const visible = NAV.filter(n => n.to === "/" || n.to === "/usuarios"
+    ? !n.roles || (userArea && n.roles.includes(userArea))
+    : puedeVerRuta(n.to, userArea, profile?.modulos_custom ?? undefined));
 
   const groups = visible.reduce<Record<string, NavItem[]>>((acc, item) => {
     (acc[item.group] ??= []).push(item);

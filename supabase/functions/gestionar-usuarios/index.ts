@@ -7,8 +7,9 @@
 //   - Operaciones: solo puede crear/editar técnicos.
 //
 // Acciones (body JSON):
-//   { accion: "crear", email, password, nombre, area, telefono? }
-//   { accion: "editar", id, nombre?, area?, telefono?, activo? }
+//   { accion: "crear", email, password, nombre, area, telefono?, modulos_custom? }
+//   { accion: "editar", id, nombre?, area?, telefono?, activo?, modulos_custom? }
+// modulos_custom = permisos puntuales por sección ({ "/crm": true, "/compras": false }); solo Dirección.
 //   { accion: "cambiar_password", id, password }
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -66,6 +67,21 @@ function validarArea(area: string, solicitante: { area: string }) {
   }
 }
 
+// Solo Dirección personaliza permisos. Se guarda únicamente { "/ruta": true|false }.
+function limpiarPermisos(valor: unknown, solicitante: { area: string }) {
+  if (solicitante.area !== "Direccion") throw new HttpError(403, "Solo Dirección puede personalizar permisos");
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor !== "object" || Array.isArray(valor)) throw new HttpError(400, "Permisos inválidos");
+  const limpio: Record<string, boolean> = {};
+  for (const [ruta, v] of Object.entries(valor as Record<string, unknown>)) {
+    if (!ruta.startsWith("/") || !/^[a-z0-9/-]*$/.test(ruta.slice(1)) || ruta === "/usuarios" || typeof v !== "boolean") {
+      throw new HttpError(400, `Permiso inválido: ${ruta}`);
+    }
+    limpio[ruta] = v;
+  }
+  return Object.keys(limpio).length ? limpio : null;
+}
+
 function validarPassword(password: unknown) {
   if (typeof password !== "string" || password.length < 6) {
     throw new HttpError(400, "La contraseña debe tener al menos 6 caracteres");
@@ -86,6 +102,7 @@ async function crear(body: any, solicitante: { area: string }) {
   if (!nombre) throw new HttpError(400, "Falta el nombre");
   validarPassword(body.password);
   validarArea(area, solicitante);
+  const modulos_custom = body.modulos_custom === undefined ? null : limpiarPermisos(body.modulos_custom, solicitante);
 
   const { data: creado, error: errAuth } = await admin.auth.admin.createUser({
     email,
@@ -100,7 +117,7 @@ async function crear(body: any, solicitante: { area: string }) {
 
   const { data: perfil, error: errPerfil } = await admin
     .from("usuarios")
-    .insert({ id: creado.user.id, user_id: creado.user.id, email, nombre, area, telefono, activo: true })
+    .insert({ id: creado.user.id, user_id: creado.user.id, email, nombre, area, telefono, activo: true, modulos_custom })
     .select()
     .single();
 
@@ -134,6 +151,7 @@ async function editar(body: any, solicitante: { id: string; area: string }) {
     validarArea(String(body.area), solicitante);
     patch.area = body.area;
   }
+  if (body.modulos_custom !== undefined) patch.modulos_custom = limpiarPermisos(body.modulos_custom, solicitante);
   if (body.activo !== undefined) {
     if (id === solicitante.id && body.activo === false) {
       throw new HttpError(400, "No podés desactivar tu propio usuario");

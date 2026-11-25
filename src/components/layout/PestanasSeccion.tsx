@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { Package, GitBranch, AlertCircle, Wrench, Package2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { puedeVerRuta } from "./Sidebar";
 
 interface Pestana {
   to: string;
@@ -29,8 +30,8 @@ const PESTANAS_HERRAMIENTAS: Pestana[] = [
  * solo se muestran las que el área de la persona puede ver.
  */
 function PestanasSeccion({ pestanas }: { pestanas: Pestana[] }) {
-  const area = useAuth(s => s.profile?.area);
-  const visibles = pestanas.filter(p => !p.roles || (area && p.roles.includes(area)));
+  const profile = useAuth(s => s.profile);
+  const visibles = pestanas.filter(p => puedeVerRuta(p.to, profile?.area, profile?.modulos_custom ?? undefined));
 
   return (
     <div className="space-y-5">

@@ -242,3 +242,8 @@ Todos los días a las 03:00 (Argentina) GitHub hace una copia completa de la bas
 - [ ] Abrir **Configuración → Mi Google Calendar**, copiar el enlace y suscribirlo en Google Calendar; comprobar que aparece una obra asignada
 - [ ] Con Dirección: Calendario → "Por técnico" muestra a cada técnico con sus obras
 - [ ] Cargar los secrets del backup y correr Actions → "Backup diario" → Run workflow (tiene que terminar en verde)
+
+## Permisos por usuario (mejora 20)
+- [ ] Correr `sql/073_permisos_por_usuario.sql` y volver a desplegar la función: `supabase functions deploy gestionar-usuarios`
+- [ ] Archivos: `Sidebar.tsx`, `ProtectedRoute.tsx`, `PestanasSeccion.tsx`, `types/database.ts`, `usuarios/UsuarioDialog.tsx`, `UsuariosPage.tsx`, `useGestionUsuarios.ts`, función `gestionar-usuarios`
+- [ ] Probar: editar un técnico, tildar "CRM" y entrar con ese técnico: ve CRM. Destildar "Calendario" a otro: no lo ve ni escribiendo la URL

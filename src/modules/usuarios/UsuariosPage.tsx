@@ -141,6 +141,9 @@ export default function UsuariosPage() {
                   </span>
                 </div>
 
+                {u.modulos_custom && Object.keys(u.modulos_custom).length > 0 && (
+                  <div className="text-[11px] text-warning">Permisos personalizados</div>
+                )}
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Phone className="h-3.5 w-3.5" />
                   {u.telefono || <span className="italic">Sin teléfono</span>}

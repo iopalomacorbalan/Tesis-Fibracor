@@ -34,7 +34,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   // Módulos que el área no tiene en el menú tampoco se pueden abrir por URL
-  if (!puedeVerRuta(pathname, profile.area)) return <Navigate to="/" replace />;
+  if (!puedeVerRuta(pathname, profile.area, profile.modulos_custom ?? undefined)) return <Navigate to="/" replace />;
 
   return <>{children}</>;
 }
