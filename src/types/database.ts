@@ -3,7 +3,8 @@ export type UserArea =
   | "Direccion" | "Operaciones" | "Paniol"
   | "Comercial" | "Contabilidad" | "Tecnico";
 
-export type PermisosCustom = Record<string, boolean>;
+/** Permiso a medida por sección: false = sin acceso, "ver" = solo ver, "editar" = ver y editar (true = "ver", versión anterior). */
+export type PermisosCustom = Record<string, boolean | "ver" | "editar">;
 
 export type CategoriaItem =
   | "Material" | "Consumo" | "Herramienta" | "Reutilizable" | "Equipo especial";
@@ -34,7 +35,7 @@ export interface Usuario {
   rol: string | null;
   activo: boolean;
   ultimo_acceso: string | null;
-  /** Permisos puntuales por sección: { "/crm": true } habilita, { "/compras": false } oculta. null = solo por área. */
+  /** Permisos puntuales por sección: { "/crm": "ver", "/compras": false }. null = solo por área. */
   modulos_custom: PermisosCustom | null;
   permisos_custom: any | null;
   created_at: string;

@@ -23,6 +23,7 @@ import { CostosExtrasDialog } from "./CostosExtrasDialog";
 import { EliminarObraDialog } from "./EliminarObraDialog";
 import { formatDate, formatCurrency, cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { puedeVerPrecios } from "@/lib/permissions";
 import type { ObraConRelaciones, EstadoObra } from "@/types/database";
 
@@ -59,7 +60,7 @@ export default function ObrasPage() {
   const [obraFinalizar, setObraFinalizar] = useState<ObraConRelaciones | null>(null);
   const [obraReabrir, setObraReabrir] = useState<ObraConRelaciones | null>(null);
 
-  const puedeEditar = profile && ["Direccion", "Operaciones", "Comercial"].includes(profile.area);
+  const puedeEditar = puedeEditarModulo(profile, "/obras", ["Direccion", "Operaciones", "Comercial"]);
   const puedeEliminar = !!profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);
   const puedeCerrar = profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);
   const puedeGestionarExtras = profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);

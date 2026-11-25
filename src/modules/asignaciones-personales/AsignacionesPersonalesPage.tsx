@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { puedeVerModulo } from "@/lib/permisos";
 import { useTecnicos } from "@/modules/obras/useUsuarios";
 import { useHerramientasPersonales, useAceptarDevolucionPersonal } from "./useAsignacionesPersonales";
 import { useDevolucionesPendientes } from "./useDevolucionesPendientes";
@@ -20,7 +21,7 @@ export default function AsignacionesPersonalesPage() {
   const [devolucion, setDevolucion] = useState<{ itemId: string; itemNombre: string; cantidad: number } | null>(null);
 
   // Solo pañol, dirección, operaciones acceden
-  const puedeAcceder = profile && ["Paniol", "Direccion", "Operaciones"].includes(profile.area);
+  const puedeAcceder = puedeVerModulo(profile, "/asignaciones-personales", ["Paniol", "Direccion", "Operaciones"]);
   if (profile && !puedeAcceder) {
     return <Navigate to="/" replace />;
   }

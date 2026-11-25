@@ -12,6 +12,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth";
+import { puedeVerModulo } from "@/lib/permisos";
 import { Navigate } from "react-router-dom";
 import { formatDate, formatCurrency, cn } from "@/lib/utils";
 import { PDF_COLORS, PAGE, drawHeader, paginarTodo } from "@/lib/pdf/helpers";
@@ -38,7 +39,7 @@ export default function LiquidacionPage() {
 
   const { data: tecnicos = [], isLoading } = useLiquidacionHoras(desde, hasta);
 
-  const puedeAcceder = profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);
+  const puedeAcceder = puedeVerModulo(profile, "/liquidacion", ["Direccion", "Operaciones", "Contabilidad"]);
   if (profile && !puedeAcceder) return <Navigate to="/" replace />;
 
   // Presets rápidos de período

@@ -17,6 +17,7 @@ import {
 } from "./useMovimientos";
 import { AceptarDevolucionDialog } from "./AceptarDevolucionDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeVerModulo } from "@/lib/permisos";
 import { cn, formatDate } from "@/lib/utils";
 import type { MovimientoConRelaciones, TipoMovimiento } from "@/types/database";
 
@@ -47,7 +48,7 @@ export default function MovimientosPage() {
   const [movAceptar, setMovAceptar] = useState<MovimientoConRelaciones | null>(null);
   const [movCancelar, setMovCancelar] = useState<MovimientoConRelaciones | null>(null);
 
-  const esPaniol = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const esPaniol = puedeVerModulo(profile, "/movimientos", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
 
   const filtered = useMemo(() => {
     return movimientos.filter(m => {

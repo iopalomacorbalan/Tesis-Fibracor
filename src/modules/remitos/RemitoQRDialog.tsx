@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
+import { puedeEditarModulo } from "@/lib/permisos";
 import type { RemitoConRelaciones } from "@/types/database";
 
 interface Props {
@@ -25,7 +26,7 @@ export function RemitoQRDialog({ open, onOpenChange, remito }: Props) {
   const [reseteando, setReseteando] = useState(false);
 
   const firmado = remito?.firma_estado === "firmado" || !!remito?.recibido_por;
-  const puedeResetear = profile && ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"].includes(profile.area);
+  const puedeResetear = puedeEditarModulo(profile, "/remitos", ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"]);
 
   // URL pública de firma
   const firmaUrl = remito?.firma_token

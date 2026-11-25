@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { PermisosCustom } from "@/types/database";
+import { nivelPersonalizado } from "@/lib/permisos";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -74,19 +75,30 @@ export function puedeVerRuta(pathname: string, area: string | undefined, custom?
   const regla = reglas.find(n => n.to !== "/" && (pathname === n.to || pathname.startsWith(n.to + "/")));
   if (!regla) return true;
   // Permiso puntual de la persona: manda sobre lo que le correspondería por área
-  const puntual = custom?.[regla.to];
-  if (typeof puntual === "boolean") return puntual;
+  const puntual = nivelPersonalizado(custom, regla.to);
+  if (puntual) return puntual !== "ninguno";
   if (!regla.roles) return true;
   return !!area && regla.roles.includes(area);
 }
 
 /** Secciones que Dirección puede habilitar o quitar a una persona (Usuarios queda siempre por área). */
-export const MODULOS_CONFIGURABLES: { to: string; label: string; group: string }[] = [
+/** Secciones donde "solo ver" / "ver y editar" funcionan (pantallas y base de datos). */
+const SECCIONES_CON_NIVELES = [
+  "/caja-chica", "/remitos", "/crm", "/obras", "/reportes", "/solicitudes", "/compras",
+  "/stock", "/movimientos", "/items-revision", "/mis-herramientas", "/asignaciones-personales",
+];
+/** Secciones donde solo tiene sentido "solo ver" (no hay nada que editar) */
+const SECCIONES_SOLO_VER = ["/liquidacion", "/auditoria"];
+
+export const MODULOS_CONFIGURABLES: { to: string; label: string; group: string; niveles: "ambos" | "ver" | "no" }[] = [
   ...NAV.filter(n => n.to !== "/" && n.to !== "/usuarios").map(n => ({ to: n.to, label: n.label, group: n.group })),
   { to: "/movimientos", label: "Stock › Movimientos", group: "Operaciones" },
   { to: "/items-revision", label: "Stock › En revisión", group: "Operaciones" },
   { to: "/asignaciones-personales", label: "Herramientas › Asignaciones diarias", group: "Operaciones" },
-];
+].map(m => ({
+  ...m,
+  niveles: (SECCIONES_CON_NIVELES.includes(m.to) ? "ambos" : SECCIONES_SOLO_VER.includes(m.to) ? "ver" : "no") as "ambos" | "ver" | "no",
+}));
 
 /** ¿Esta sección le corresponde al área sin personalizar? */
 export function accesoPorArea(to: string, area: string): boolean {
@@ -162,8 +174,8 @@ export function Sidebar() {
 
       <nav className="flex-1 overflow-y-auto p-3 space-y-1">
         {Object.entries(groups).map(([group, items]) => {
-          // Un grupo con un solo ítem (Dashboard) no necesita submenú
-          if (items.length === 1) {
+          // Solo el Dashboard va suelto; el resto de los ítems siempre dentro de su grupo
+          if (group === "Principal") {
             return (
               <div key={group} className="pb-1">
                 <ItemLink item={items[0]} />

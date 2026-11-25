@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Calendar as CalendarIcon, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { veTodo } from "@/lib/permisos";
 import { useObras } from "@/modules/obras/useObras";
 import { ObraDetalle } from "@/modules/obras/ObraDetalle";
 import { supabase } from "@/lib/supabase";
@@ -33,7 +34,7 @@ export function CalendarioPage() {
   // Permisos
   const area = profile?.area;
   const puedeEditar = area && ["Direccion", "Operaciones", "Paniol", "Comercial"].includes(area);
-  const esTecnico = area === "Tecnico";
+  const esTecnico = area === "Tecnico" && !veTodo(profile, "/obras");
 
   // Filtrar obras: técnicos solo ven las suyas Y activas
   const obrasVisibles = useMemo(() => {

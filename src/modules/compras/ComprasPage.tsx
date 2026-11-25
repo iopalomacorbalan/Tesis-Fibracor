@@ -19,6 +19,7 @@ import { ExportarOcDialog } from "./ExportarOcDialog";
 import { PendientesOcTab } from "./PendientesOcTab";
 import { useItemsPendientesOc } from "./useItemsPendientesOc";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { puedeVerPreciosEnOC } from "@/lib/permissions";
 import { cn, formatDate, formatCurrency } from "@/lib/utils";
 import type { CompraConRelaciones, EstadoCompra } from "@/types/database";
@@ -48,7 +49,7 @@ export default function ComprasPage() {
   const { data: pendientes = [] } = useItemsPendientesOc();
 
   const puedeAprobar = profile && ["Direccion", "Operaciones"].includes(profile.area);
-  const puedeRecibir = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const puedeRecibir = puedeEditarModulo(profile, "/compras", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
   const verPrecios = puedeVerPreciosEnOC(profile?.area);
 
   const filtered = useMemo(() => {

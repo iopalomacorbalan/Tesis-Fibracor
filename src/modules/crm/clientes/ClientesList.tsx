@@ -12,6 +12,7 @@ import { useClientes, useEliminarCliente } from "./useClientes";
 import { ClienteDialog } from "./ClienteDialog";
 import { ClienteFichaDialog } from "./ClienteFichaDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import type { Cliente } from "@/types/database";
 
 export function ClientesList() {
@@ -25,7 +26,7 @@ export function ClientesList() {
   const [clienteEliminar, setClienteEliminar] = useState<Cliente | null>(null);
   const [clienteFicha, setClienteFicha] = useState<Cliente | null>(null);
 
-  const puedeEditar = profile && ["Direccion", "Operaciones", "Comercial", "Contabilidad"].includes(profile.area);
+  const puedeEditar = puedeEditarModulo(profile, "/crm", ["Direccion", "Operaciones", "Comercial", "Contabilidad"]);
 
   const filtered = useMemo(() => {
     if (!search) return clientes;
