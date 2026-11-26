@@ -10,6 +10,7 @@ import { useClienteDocs } from "./useClienteDocs";
 import { RemitoExportarDialog } from "@/modules/remitos/RemitoExportarDialog";
 import { ObraDetalle } from "@/modules/obras/ObraDetalle";
 import { usePresupuestos } from "@/modules/presupuestos/usePresupuestos";
+import { PresupuestoDialog } from "@/modules/presupuestos/PresupuestoDialog";
 
 interface Props {
   open: boolean;
@@ -39,6 +40,7 @@ export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
   );
   const [remitoExportar, setRemitoExportar] = useState<RemitoConRelaciones | null>(null);
   const [obraDetalle, setObraDetalle] = useState<string | null>(null);
+  const [presupuestoEditar, setPresupuestoEditar] = useState<string | null>(null);
 
   if (!cliente) return null;
 
@@ -175,9 +177,10 @@ export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
                     const badge = ESTADO_PRES[p.estado];
                     const Icon = badge.icon;
                     return (
-                      <div
+                      <button
                         key={p.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                        onClick={() => setPresupuestoEditar(p.id)}
+                        className="w-full text-left flex items-center justify-between gap-3 rounded-lg border p-3 hover:border-primary/50 transition-colors"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -192,7 +195,7 @@ export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
                             {p.creador?.nombre ? ` · ${p.creador.nombre}` : ""}
                           </p>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -245,6 +248,11 @@ export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
         open={!!obraDetalle}
         onOpenChange={(o) => !o && setObraDetalle(null)}
         obraId={obraDetalle}
+      />
+      <PresupuestoDialog
+        open={!!presupuestoEditar}
+        onOpenChange={(o) => !o && setPresupuestoEditar(null)}
+        presupuestoId={presupuestoEditar}
       />
     </>
   );

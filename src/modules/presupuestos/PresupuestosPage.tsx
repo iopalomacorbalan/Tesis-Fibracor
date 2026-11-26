@@ -20,6 +20,7 @@ import {
 } from "./usePresupuestos";
 import { calcularTotales } from "./calculos";
 import { PresupuestoDialog } from "./PresupuestoDialog";
+import { ConfirmarPresupuestoDialog } from "./ConfirmarPresupuestoDialog";
 import { generarPdfPresupuesto } from "@/lib/pdf/presupuestoPdf";
 import type { PresupuestoConRelaciones, EstadoPresupuesto } from "@/types/database";
 
@@ -43,6 +44,7 @@ export function PresupuestosPage() {
   const [editarId, setEditarId] = useState<string | null>(null);
   const [eliminarItem, setEliminarItem] = useState<PresupuestoConRelaciones | null>(null);
   const [pdfId, setPdfId] = useState<string | null>(null);
+  const [confirmarId, setConfirmarId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     let r = presupuestos;
@@ -106,7 +108,10 @@ export function PresupuestosPage() {
               generandoPdf={pdfId === p.id}
               onEditar={() => { setEditarId(p.id); setDialogOpen(true); }}
               onEliminar={() => setEliminarItem(p)}
-              onEstado={(estado) => cambiarEstado.mutate({ id: p.id, estado })}
+              onEstado={(estado) => {
+                if (estado === "Confirmado") setConfirmarId(p.id);
+                else cambiarEstado.mutate({ id: p.id, estado });
+              }}
               onPdf={() => { setPdfId(p.id); }}
             />
           ))}
@@ -120,6 +125,12 @@ export function PresupuestosPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         presupuestoId={editarId}
+      />
+
+      <ConfirmarPresupuestoDialog
+        open={!!confirmarId}
+        onOpenChange={(o) => !o && setConfirmarId(null)}
+        presupuestoId={confirmarId}
       />
 
       <ConfirmDialog

@@ -26,9 +26,14 @@ const empty: ClienteFormValues = {
   telefono: "",
   direccion: "",
   notas: "",
+  condicion_iva: "Responsable Inscripto",
   recomendaciones: "",
   recomendaciones_prioridad: "normal",
 };
+
+const CONDICIONES_IVA = [
+  "Responsable Inscripto", "Consumidor Final", "Exento",
+] as const;
 
 export function ClienteDialog({ open, onOpenChange, cliente }: Props) {
   const isEdit = !!cliente;
@@ -48,6 +53,7 @@ export function ClienteDialog({ open, onOpenChange, cliente }: Props) {
         telefono: cliente.telefono ?? "",
         direccion: cliente.direccion ?? "",
         notas: cliente.notas ?? "",
+        condicion_iva: cliente.condicion_iva ?? "Responsable Inscripto",
         recomendaciones: cliente.recomendaciones ?? "",
         recomendaciones_prioridad: cliente.recomendaciones_prioridad ?? "normal",
       });
@@ -76,6 +82,7 @@ export function ClienteDialog({ open, onOpenChange, cliente }: Props) {
         telefono: parsed.data.telefono || null,
         direccion: parsed.data.direccion || null,
         notas: parsed.data.notas || null,
+        condicion_iva: parsed.data.condicion_iva ?? "Responsable Inscripto",
         recomendaciones: parsed.data.recomendaciones?.trim() || null,
         recomendaciones_prioridad: parsed.data.recomendaciones?.trim()
           ? (parsed.data.recomendaciones_prioridad ?? "normal")
@@ -141,6 +148,23 @@ export function ClienteDialog({ open, onOpenChange, cliente }: Props) {
                 onChange={(e) => setForm(f => ({ ...f, contacto: e.target.value }))}
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="condicion_iva">Condición de IVA</Label>
+            <select
+              id="condicion_iva"
+              value={form.condicion_iva ?? "Responsable Inscripto"}
+              onChange={(e) => setForm(f => ({ ...f, condicion_iva: e.target.value as ClienteFormValues["condicion_iva"] }))}
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1"
+            >
+              {CONDICIONES_IVA.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Se autocompleta en los presupuestos de este cliente (se puede cambiar por presupuesto).
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -64,9 +64,14 @@ export interface PresupuestoInput {
   margen_global: number;
   mostrar_stock_pdf: boolean;
   observaciones?: string | null;
+  condicion_iva: import("@/types/database").CondicionIva;
+  tc_billete?: number | null;
 }
 
-export type ItemInput = Omit<PresupuestoItem, "id" | "presupuesto_id" | "created_at" | "item">;
+export type ItemInput = Omit<
+  PresupuestoItem,
+  "id" | "presupuesto_id" | "created_at" | "item"
+>;
 
 /** Crea o actualiza un presupuesto con todos sus ítems (reemplaza los ítems). */
 export function useGuardarPresupuesto() {
@@ -141,6 +146,43 @@ export function useEliminarPresupuesto() {
   return useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("presupuestos").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
+  });
+}
+
+/** Enlaza un remito generado al presupuesto y marca como remitidos los ítems incluidos. */
+export function useVincularRemito() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (args: { presupuestoId: string; remitoId: string; itemIds: string[] }) => {
+      const { error } = await supabase
+        .from("presupuestos")
+        .update({ remito_id: args.remitoId } as any)
+        .eq("id", args.presupuestoId);
+      if (error) throw error;
+      if (args.itemIds.length > 0) {
+        const { error: e2 } = await supabase
+          .from("presupuesto_items")
+          .update({ remitido: true } as any)
+          .in("id", args.itemIds);
+        if (e2) throw e2;
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
+  });
+}
+
+/** Enlaza una obra creada al presupuesto. */
+export function useVincularObra() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (args: { presupuestoId: string; obraId: string }) => {
+      const { error } = await supabase
+        .from("presupuestos")
+        .update({ obra_id: args.obraId } as any)
+        .eq("id", args.presupuestoId);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),

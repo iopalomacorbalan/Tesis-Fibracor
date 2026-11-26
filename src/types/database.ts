@@ -54,6 +54,7 @@ export interface Cliente {
   notas: string | null;
   recomendaciones: string | null;
   recomendaciones_prioridad: "normal" | "importante" | "critico" | null;
+  condicion_iva: CondicionIva | null;   // condición de IVA por defecto del cliente
   activo: boolean;
   created_at: string;
   updated_at: string;
@@ -320,6 +321,10 @@ export interface ReporteConRelaciones extends Reporte {
 
 // ====== PRESUPUESTOS / COTIZACIONES ======
 export type EstadoPresupuesto = "Pendiente" | "Confirmado" | "Rechazado";
+export type CondicionIva = "Responsable Inscripto" | "Consumidor Final" | "Exento";
+/** Alícuotas de IVA admitidas por ítem. */
+export type IvaAlicuota = 0 | 10.5 | 21 | 27;
+export const IVA_ALICUOTAS: IvaAlicuota[] = [21, 10.5, 27, 0];
 
 export interface Presupuesto {
   id: string;
@@ -332,7 +337,10 @@ export interface Presupuesto {
   estado: EstadoPresupuesto;
   mostrar_stock_pdf: boolean;
   observaciones: string | null;
+  condicion_iva: CondicionIva;       // RI discrimina; CF/Exento muestran total final
+  tc_billete: number | null;         // TC BNA Billete Venta manual (USD→ARS)
   obra_id: string | null;            // se llena al confirmar (Etapa 2)
+  remito_id: string | null;          // remito generado al confirmar (Etapa 2)
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -345,11 +353,14 @@ export interface PresupuestoItem {
   descripcion: string;
   unidad: string;
   cantidad: number;
-  costo_unitario: number;            // en la moneda del presupuesto
+  costo_unitario: number;            // en la moneda del presupuesto, NETO (sin IVA)
   margen: number | null;             // % del ítem; null = usa margen_global
+  iva_alicuota: IvaAlicuota;         // % de IVA del ítem
   orden: number;
   comprar: boolean;                  // Etapa 2
   cantidad_comprar: number | null;   // Etapa 2
+  remitido: boolean;                 // ya incluido en un remito
+  es_mano_obra: boolean;             // true = no remitible
   created_at: string;
   // relación opcional
   item?: Inventario | null;

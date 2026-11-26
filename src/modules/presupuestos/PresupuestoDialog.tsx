@@ -7,7 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, Search, Loader2, Package, PenLine } from "lucide-react";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Trash2, Search, Loader2, Package, PenLine } from "lucide-react";
 import { toast } from "sonner";
 import { useClientes } from "@/modules/crm/clientes/useClientes";
 import { useAuth } from "@/lib/auth";
@@ -16,7 +17,8 @@ import {
 } from "./usePresupuestos";
 import { precioUnitario, subtotalItem, calcularTotales } from "./calculos";
 import { formatCurrency } from "@/lib/utils";
-import type { PresupuestoConRelaciones } from "@/types/database";
+import type { CondicionIva, IvaAlicuota } from "@/types/database";
+import { IVA_ALICUOTAS } from "@/types/database";
 
 interface Props {
   open: boolean;
@@ -24,6 +26,10 @@ interface Props {
   presupuestoId?: string | null;    // si viene, edita
   clienteIdInicial?: string | null; // precargar cliente (desde ficha de cliente)
 }
+
+const CONDICIONES_IVA: CondicionIva[] = [
+  "Responsable Inscripto", "Consumidor Final", "Exento",
+];
 
 /** Fila de ítem en edición (local). */
 interface FilaItem extends ItemInput {
@@ -48,6 +54,8 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
   const [validez, setValidez] = useState<number>(15);
   const [mostrarStockPdf, setMostrarStockPdf] = useState(false);
   const [observaciones, setObservaciones] = useState("");
+  const [condicionIva, setCondicionIva] = useState<CondicionIva>("Responsable Inscripto");
+  const [tcBillete, setTcBillete] = useState<string>(""); // string para permitir vacío
   const [items, setItems] = useState<FilaItem[]>([]);
 
   // ---- buscador de inventario ----
@@ -64,24 +72,40 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
       setValidez(existente.validez_dias);
       setMostrarStockPdf(existente.mostrar_stock_pdf);
       setObservaciones(existente.observaciones ?? "");
-      setItems((existente.items ?? []).map((it, i) => ({
+      setCondicionIva(existente.condicion_iva ?? "Responsable Inscripto");
+      setTcBillete(existente.tc_billete != null ? String(existente.tc_billete) : "");
+      setItems((existente.items ?? []).map((it) => ({
         _key: it.id, _esManual: !it.item_id, _stock: it.item?.stock_disponible ?? null,
         item_id: it.item_id, descripcion: it.descripcion, unidad: it.unidad,
         cantidad: it.cantidad, costo_unitario: it.costo_unitario, margen: it.margen,
+        iva_alicuota: it.iva_alicuota ?? 21,
         orden: it.orden, comprar: it.comprar, cantidad_comprar: it.cantidad_comprar,
+        remitido: it.remitido ?? false, es_mano_obra: it.es_mano_obra ?? false,
       })));
     } else if (!presupuestoId) {
       // nuevo
       setClienteId(clienteIdInicial ?? "");
       setMoneda("ARS"); setMargenGlobal(30); setValidez(15);
-      setMostrarStockPdf(false); setObservaciones(""); setItems([]);
+      setMostrarStockPdf(false); setObservaciones("");
+      setCondicionIva("Responsable Inscripto"); setTcBillete("");
+      setItems([]);
     }
   }, [open, existente, presupuestoId, clienteIdInicial]);
+
+  // Al elegir cliente en un presupuesto nuevo, autocompletar su condición de IVA
+  useEffect(() => {
+    if (existente) return; // en edición no pisamos lo guardado
+    if (!clienteId) return;
+    const c = clientes.find((x) => x.id === clienteId);
+    if (c?.condicion_iva) setCondicionIva(c.condicion_iva);
+  }, [clienteId, clientes, existente]);
 
   const totales = useMemo(
     () => calcularTotales({ margen_global: margenGlobal }, items),
     [items, margenGlobal],
   );
+
+  const esRI = condicionIva === "Responsable Inscripto";
 
   // ---- acciones de ítems ----
   const agregarDeStock = (inv: any) => {
@@ -89,7 +113,9 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
       _key: crypto.randomUUID(), _esManual: false, _stock: inv.stock_disponible,
       item_id: inv.id, descripcion: inv.descripcion, unidad: inv.unidad ?? "ud.",
       cantidad: 1, costo_unitario: inv.precio_costo ?? 0, margen: null,
+      iva_alicuota: 21,
       orden: prev.length, comprar: false, cantidad_comprar: null,
+      remitido: false, es_mano_obra: false,
     }]);
     setBusqueda("");
   };
@@ -99,7 +125,9 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
       _key: crypto.randomUUID(), _esManual: true, _stock: null,
       item_id: null, descripcion: "", unidad: "ud.",
       cantidad: 1, costo_unitario: 0, margen: null,
+      iva_alicuota: 21,
       orden: prev.length, comprar: false, cantidad_comprar: null,
+      remitido: false, es_mano_obra: false,
     }]);
   };
 
@@ -113,6 +141,11 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
     if (!clienteId) { toast.error("Elegí un cliente"); return; }
     if (items.length === 0) { toast.error("Agregá al menos un ítem"); return; }
     if (items.some((it) => !it.descripcion.trim())) { toast.error("Hay ítems sin descripción"); return; }
+    const tcNum = tcBillete.trim() === "" ? null : Number(tcBillete);
+    if (moneda === "USD" && (tcNum == null || tcNum <= 0)) {
+      toast.error("Cargá el tipo de cambio (TC BNA Billete) para un presupuesto en USD");
+      return;
+    }
 
     try {
       await guardar.mutateAsync({
@@ -121,6 +154,8 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
           cliente_id: clienteId, moneda, margen_global: margenGlobal,
           validez_dias: validez, mostrar_stock_pdf: mostrarStockPdf,
           observaciones: observaciones || null,
+          condicion_iva: condicionIva,
+          tc_billete: tcNum,
         },
         items: items.map(({ _key, _stock, _esManual, ...rest }) => rest),
       });
@@ -130,6 +165,18 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
       toast.error("Error: " + e.message);
     }
   };
+
+  const clienteOptions = useMemo(
+    () => clientes.map((c) => ({
+      value: c.id,
+      label: c.nombre,
+      searchText: c.cuit ?? undefined,
+      hint: c.condicion_iva === "Responsable Inscripto" ? "RI"
+        : c.condicion_iva === "Consumidor Final" ? "CF"
+        : c.condicion_iva === "Exento" ? "Exento" : undefined,
+    })),
+    [clientes],
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -142,11 +189,21 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
           <div className="sm:col-span-2">
             <Label>Cliente *</Label>
-            <Select value={clienteId} onValueChange={setClienteId}>
-              <SelectTrigger><SelectValue placeholder="Elegí un cliente" /></SelectTrigger>
+            <SearchableSelect
+              options={clienteOptions}
+              value={clienteId || null}
+              onChange={(v) => setClienteId(v ?? "")}
+              placeholder="Buscá el cliente por nombre o CUIT…"
+              emptyText="No hay clientes que coincidan"
+            />
+          </div>
+          <div>
+            <Label>Condición de IVA</Label>
+            <Select value={condicionIva} onValueChange={(v) => setCondicionIva(v as CondicionIva)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {clientes.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.nombre}</SelectItem>
+                {CONDICIONES_IVA.map((c) => (
+                  <SelectItem key={c} value={c}>{c}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -161,6 +218,16 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
               </SelectContent>
             </Select>
           </div>
+          {moneda === "USD" && (
+            <div>
+              <Label>TC BNA Billete Venta *</Label>
+              <Input type="number" value={tcBillete} placeholder="Ej: 1050"
+                onChange={(e) => setTcBillete(e.target.value)} />
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Se usa para convertir a pesos. Cargalo a mano.
+              </p>
+            </div>
+          )}
           {verMargen && (
             <div>
               <Label>Margen global (%)</Label>
@@ -238,7 +305,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pl-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pl-6">
                     <div>
                       <Label className="text-xs">Cantidad</Label>
                       <Input type="number" value={it.cantidad}
@@ -251,7 +318,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                     </div>
                     {verMargen && (
                       <div>
-                        <Label className="text-xs">Costo ({moneda})</Label>
+                        <Label className="text-xs">Costo neto ({moneda})</Label>
                         <Input type="number" value={it.costo_unitario}
                           onChange={(e) => actualizar(it._key, "costo_unitario", Number(e.target.value) || 0)} />
                       </div>
@@ -263,6 +330,22 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                           onChange={(e) => actualizar(it._key, "margen", e.target.value === "" ? null : Number(e.target.value))} />
                       </div>
                     )}
+                    <div>
+                      <Label className="text-xs">IVA %</Label>
+                      <Select
+                        value={String(it.iva_alicuota)}
+                        onValueChange={(v) => actualizar(it._key, "iva_alicuota", Number(v) as IvaAlicuota)}
+                      >
+                        <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {IVA_ALICUOTAS.map((a) => (
+                            <SelectItem key={a} value={String(a)}>
+                              {a === 0 ? "Exento" : `${a}%`}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="flex flex-col justify-end">
                       <Label className="text-xs">Subtotal</Label>
                       <div className="h-9 flex items-center font-semibold text-sm">
@@ -270,9 +353,16 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                       </div>
                     </div>
                   </div>
-                  <div className="pl-6 text-xs text-muted-foreground flex gap-4">
-                    <span>P. unit.: {formatCurrency(pu, moneda)}</span>
-                    {it._stock != null && <span>Stock: {it._stock}</span>}
+                  <div className="pl-6 flex items-center justify-between gap-3 flex-wrap">
+                    <div className="text-xs text-muted-foreground flex gap-4">
+                      <span>P. unit.: {formatCurrency(pu, moneda)}</span>
+                      {it._stock != null && <span>Stock: {it._stock}</span>}
+                    </div>
+                    <label className="flex items-center gap-1.5 text-xs">
+                      <input type="checkbox" checked={it.es_mano_obra}
+                        onChange={(e) => actualizar(it._key, "es_mano_obra", e.target.checked)} />
+                      Mano de obra (no se remite)
+                    </label>
                   </div>
                 </div>
               );
@@ -290,8 +380,20 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
         {/* ---- Total + guardar ---- */}
         <div className="flex items-center justify-between gap-3 border-t pt-3">
           <div className="text-sm">
-            <span className="text-muted-foreground">Total: </span>
-            <span className="text-lg font-bold">{formatCurrency(totales.ventaTotal, moneda)}</span>
+            {esRI ? (
+              <>
+                <span className="text-muted-foreground">Neto: </span>
+                <span className="font-semibold">{formatCurrency(totales.ventaTotal, moneda)}</span>
+                <span className="text-muted-foreground ml-2">+ IVA {formatCurrency(totales.ivaTotal, moneda)}</span>
+                <span className="text-muted-foreground"> = </span>
+                <span className="text-lg font-bold">{formatCurrency(totales.totalConIva, moneda)}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-muted-foreground">Total (IVA incl.): </span>
+                <span className="text-lg font-bold">{formatCurrency(totales.totalConIva, moneda)}</span>
+              </>
+            )}
             {verMargen && (
               <span className="text-xs text-muted-foreground ml-3">
                 Ganancia: {formatCurrency(totales.gananciaTotal, moneda)} ({totales.margenPromedio.toFixed(0)}%)
