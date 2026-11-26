@@ -1,23 +1,24 @@
-import { useMemo } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   FileText, ShoppingCart, ScrollText, Receipt, Loader2, CheckCircle, XCircle, Clock,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth";
-import { formatDate } from "@/lib/utils";
+import { formatDate, cn } from "@/lib/utils";
 import { usePendientes, useMarcarFacturacion } from "./usePendientes";
 import type { UserArea } from "@/types/database";
 
+type CatKey = "presupuestos" | "ocs" | "sinFirmar" | "porFacturar";
+
 /** Qué categorías ve cada área. Dirección ve todo. */
-function categoriasPara(area: UserArea | undefined) {
-  const todas = { presupuestos: true, ocs: true, sinFirmar: true, porFacturar: true };
+function categoriasPara(area: UserArea | undefined): Record<CatKey, boolean> {
   switch (area) {
     case "Direccion":
-      return todas;
+      return { presupuestos: true, ocs: true, sinFirmar: true, porFacturar: true };
     case "Comercial":
       return { presupuestos: true, ocs: false, sinFirmar: false, porFacturar: true };
     case "Contabilidad":
@@ -37,6 +38,13 @@ const OC_ESTADO_CLS: Record<string, string> = {
   Parcial: "bg-primary/15 text-primary border-primary/30",
 };
 
+const CAT_META: Record<CatKey, { label: string; icon: any }> = {
+  presupuestos: { label: "Presupuestos por aprobar", icon: FileText },
+  ocs: { label: "OC por ingresar", icon: ShoppingCart },
+  sinFirmar: { label: "Remitos sin firmar", icon: ScrollText },
+  porFacturar: { label: "Listos para facturar", icon: Receipt },
+};
+
 export function PendientesPage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
@@ -44,6 +52,24 @@ export function PendientesPage() {
   const marcar = useMarcarFacturacion();
 
   const ver = useMemo(() => categoriasPara(profile?.area), [profile?.area]);
+
+  const counts: Record<CatKey, number> = {
+    presupuestos: data?.presupuestos.length ?? 0,
+    ocs: data?.ocs.length ?? 0,
+    sinFirmar: data?.remitosSinFirmar.length ?? 0,
+    porFacturar: data?.remitosPorFacturar.length ?? 0,
+  };
+
+  // categorías visibles para esta área, en orden
+  const visibles = (Object.keys(CAT_META) as CatKey[]).filter((k) => ver[k]);
+
+  // categoría seleccionada: arranca en la primera que tenga pendientes, o la primera visible
+  const [sel, setSel] = useState<CatKey | null>(null);
+  useEffect(() => {
+    if (sel && visibles.includes(sel)) return;
+    const conPend = visibles.find((k) => counts[k] > 0);
+    setSel(conPend ?? visibles[0] ?? null);
+  }, [data, profile?.area]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading || !data) {
     return (
@@ -53,11 +79,13 @@ export function PendientesPage() {
     );
   }
 
-  const nada =
-    (!ver.presupuestos || data.presupuestos.length === 0) &&
-    (!ver.ocs || data.ocs.length === 0) &&
-    (!ver.sinFirmar || data.remitosSinFirmar.length === 0) &&
-    (!ver.porFacturar || data.remitosPorFacturar.length === 0);
+  if (visibles.length === 0) {
+    return (
+      <Card><CardContent className="py-10 text-center text-muted-foreground">
+        <p>No hay pendientes para tu área.</p>
+      </CardContent></Card>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -65,27 +93,47 @@ export function PendientesPage() {
         <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
           <Clock className="h-6 w-6 text-primary" /> Pendientes
         </h1>
-        <p className="text-muted-foreground text-sm">Lo que falta resolver, según tu área.</p>
+        <p className="text-muted-foreground text-sm">Elegí qué querés revisar.</p>
       </div>
 
-      {nada && (
-        <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">
-            <CheckCircle className="h-10 w-10 mx-auto mb-2 text-success opacity-70" />
-            <p>No tenés pendientes. Todo al día.</p>
-          </CardContent>
-        </Card>
-      )}
+      {/* Barra de navegación de categorías, cada una con su contador */}
+      <div className="flex gap-2 flex-wrap">
+        {visibles.map((k) => {
+          const { label, icon: Icon } = CAT_META[k];
+          const n = counts[k];
+          const activo = sel === k;
+          return (
+            <button
+              key={k}
+              onClick={() => setSel(k)}
+              className={cn(
+                "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+                activo
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card hover:border-primary/40 text-foreground",
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{label}</span>
+              <span className={cn(
+                "ml-1 min-w-5 h-5 px-1.5 rounded-full text-xs font-semibold flex items-center justify-center",
+                activo
+                  ? "bg-primary-foreground/20"
+                  : n > 0 ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
+              )}>
+                {n}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Presupuestos pendientes de aprobar */}
-        {ver.presupuestos && (
-          <CategoriaCard
-            icon={FileText}
-            titulo="Presupuestos por aprobar"
-            count={data.presupuestos.length}
-          >
-            {data.presupuestos.map((p) => (
+      {/* Lista de la categoría seleccionada */}
+      <Card>
+        <CardContent className="p-3 sm:p-4 space-y-1.5">
+          {sel === "presupuestos" && (
+            counts.presupuestos === 0 ? <Vacio /> :
+            data.presupuestos.map((p) => (
               <FilaPendiente
                 key={p.id}
                 onClick={() => navigate("/crm?tab=presupuestos")}
@@ -93,18 +141,12 @@ export function PendientesPage() {
                 sub={`${p.cliente_nombre ?? "—"} · ${formatDate(p.fecha)}`}
                 extra={<Badge variant="outline">{p.moneda}</Badge>}
               />
-            ))}
-          </CategoriaCard>
-        )}
+            ))
+          )}
 
-        {/* OC pendientes de ingresar */}
-        {ver.ocs && (
-          <CategoriaCard
-            icon={ShoppingCart}
-            titulo="OC por ingresar"
-            count={data.ocs.length}
-          >
-            {data.ocs.map((c) => (
+          {sel === "ocs" && (
+            counts.ocs === 0 ? <Vacio /> :
+            data.ocs.map((c) => (
               <FilaPendiente
                 key={c.id}
                 onClick={() => navigate("/compras")}
@@ -112,18 +154,12 @@ export function PendientesPage() {
                 sub={`${c.proveedor_nombre ?? "—"}${c.fecha_solicitud ? ` · ${formatDate(c.fecha_solicitud)}` : ""}`}
                 extra={<Badge variant="outline" className={OC_ESTADO_CLS[c.estado] ?? ""}>{c.estado}</Badge>}
               />
-            ))}
-          </CategoriaCard>
-        )}
+            ))
+          )}
 
-        {/* Remitos sin firmar */}
-        {ver.sinFirmar && (
-          <CategoriaCard
-            icon={ScrollText}
-            titulo="Remitos sin firmar"
-            count={data.remitosSinFirmar.length}
-          >
-            {data.remitosSinFirmar.map((r) => (
+          {sel === "sinFirmar" && (
+            counts.sinFirmar === 0 ? <Vacio /> :
+            data.remitosSinFirmar.map((r) => (
               <FilaPendiente
                 key={r.id}
                 onClick={() => navigate("/remitos")}
@@ -131,24 +167,15 @@ export function PendientesPage() {
                 sub={`${r.cliente_nombre ?? "—"}${r.fecha ? ` · ${formatDate(r.fecha)}` : ""}`}
                 extra={<Badge variant="outline" className="bg-warning/15 text-warning border-warning/30">Sin firmar</Badge>}
               />
-            ))}
-          </CategoriaCard>
-        )}
+            ))
+          )}
 
-        {/* Remitos firmados listos para facturar */}
-        {ver.porFacturar && (
-          <CategoriaCard
-            icon={Receipt}
-            titulo="Listos para facturar"
-            count={data.remitosPorFacturar.length}
-          >
-            {data.remitosPorFacturar.map((r) => (
+          {sel === "porFacturar" && (
+            counts.porFacturar === 0 ? <Vacio /> :
+            data.remitosPorFacturar.map((r) => (
               <div key={r.id} className="rounded-lg border p-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => navigate("/remitos")}
-                    className="min-w-0 text-left flex-1"
-                  >
+                  <button onClick={() => navigate("/remitos")} className="min-w-0 text-left flex-1">
                     <div className="font-semibold text-sm">{r.remito_id}</div>
                     <div className="text-xs text-muted-foreground truncate">
                       {r.cliente_nombre ?? "—"}{r.fecha ? ` · ${formatDate(r.fecha)}` : ""}
@@ -185,35 +212,20 @@ export function PendientesPage() {
                   </Button>
                 </div>
               </div>
-            ))}
-          </CategoriaCard>
-        )}
-      </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
-function CategoriaCard({
-  icon: Icon, titulo, count, children,
-}: {
-  icon: any; titulo: string; count: number; children: React.ReactNode;
-}) {
+function Vacio() {
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold flex items-center gap-2">
-            <Icon className="h-4 w-4 text-primary" /> {titulo}
-          </h2>
-          <Badge variant={count > 0 ? "default" : "outline"}>{count}</Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-1.5">
-        {count === 0 ? (
-          <p className="text-sm text-muted-foreground py-2">Nada pendiente.</p>
-        ) : children}
-      </CardContent>
-    </Card>
+    <div className="py-8 text-center text-muted-foreground">
+      <CheckCircle className="h-8 w-8 mx-auto mb-2 text-success opacity-60" />
+      <p className="text-sm">Nada pendiente en esta categoría.</p>
+    </div>
   );
 }
 
