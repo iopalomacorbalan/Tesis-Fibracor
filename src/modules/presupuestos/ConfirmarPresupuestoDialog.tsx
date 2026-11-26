@@ -281,8 +281,9 @@ export function ConfirmarPresupuestoDialog({ open, onOpenChange, presupuestoId }
                     const stock = it.item?.stock_disponible ?? 0;
                     const falta = stock < it.cantidad;
                     return (
-                      <label key={it.id} className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={!!seleccion[it.id]}
+                      <label key={it.id}
+                        className={`flex items-center gap-2 text-sm ${falta ? "opacity-60" : ""}`}>
+                        <input type="checkbox" checked={!!seleccion[it.id]} disabled={falta}
                           onChange={(e) => setSeleccion((s) => ({ ...s, [it.id]: e.target.checked }))} />
                         <Package className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                         <span className="flex-1 min-w-0 truncate">{it.descripcion}</span>
@@ -290,11 +291,14 @@ export function ConfirmarPresupuestoDialog({ open, onOpenChange, presupuestoId }
                         <Badge variant="outline" className={falta
                           ? "bg-warning/15 text-warning border-warning/30"
                           : "bg-success/15 text-success border-success/30"}>
-                          stock {stock}
+                          {falta ? `sin stock (${stock})` : `stock ${stock}`}
                         </Badge>
                       </label>
                     );
                   })}
+                  <p className="text-[11px] text-muted-foreground pt-1">
+                    Los que no tienen stock no se pueden remitir ahora; quedan para después, cuando ingrese la compra.
+                  </p>
                   <label className="flex items-center gap-2 text-xs mt-2 pt-2 border-t">
                     <input type="checkbox" checked={descontarStock}
                       onChange={(e) => setDescontarStock(e.target.checked)} />
