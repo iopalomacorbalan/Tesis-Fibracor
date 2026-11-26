@@ -3,12 +3,14 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { FileDown, FileText, Building2, ClipboardList, Loader2, CheckCircle, Clock } from "lucide-react";
+import { FileDown, FileText, Building2, ClipboardList, Loader2, CheckCircle, Clock, XCircle, Receipt } from "lucide-react";
 import { formatDate } from "@/lib/utils";
-import type { Cliente, RemitoConRelaciones } from "@/types/database";
+import type { Cliente, RemitoConRelaciones, EstadoPresupuesto } from "@/types/database";
 import { useClienteDocs } from "./useClienteDocs";
 import { RemitoExportarDialog } from "@/modules/remitos/RemitoExportarDialog";
 import { ObraDetalle } from "@/modules/obras/ObraDetalle";
+import { usePresupuestos } from "@/modules/presupuestos/usePresupuestos";
+import { PresupuestoDialog } from "@/modules/presupuestos/PresupuestoDialog";
 
 interface Props {
   open: boolean;
@@ -24,10 +26,21 @@ const ESTADO_OBRA: Record<string, string> = {
   "Cancelada": "bg-destructive/15 text-destructive border-destructive/30",
 };
 
+const ESTADO_PRES: Record<EstadoPresupuesto, { cls: string; icon: any }> = {
+  Pendiente: { cls: "bg-warning/15 text-warning border-warning/30", icon: Clock },
+  Confirmado: { cls: "bg-success/15 text-success border-success/30", icon: CheckCircle },
+  Rechazado: { cls: "bg-destructive/15 text-destructive border-destructive/30", icon: XCircle },
+};
+
 export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
   const { obras, remitos, reportes } = useClienteDocs(open ? cliente?.id ?? null : null);
+  const { data: presupuestos = [], isLoading: presuLoading } = usePresupuestos(
+    cliente?.id ?? undefined,
+    open && !!cliente?.id
+  );
   const [remitoExportar, setRemitoExportar] = useState<RemitoConRelaciones | null>(null);
   const [obraDetalle, setObraDetalle] = useState<string | null>(null);
+  const [presupuestoEditar, setPresupuestoEditar] = useState<string | null>(null);
 
   if (!cliente) return null;
 
@@ -51,6 +64,9 @@ export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
               </TabsTrigger>
               <TabsTrigger value="remitos">
                 Remitos{remitos.data ? ` (${remitos.data.length})` : ""}
+              </TabsTrigger>
+              <TabsTrigger value="presupuestos">
+                Presupuestos{presupuestos.length ? ` (${presupuestos.length})` : ""}
               </TabsTrigger>
               <TabsTrigger value="reportes">Reportes</TabsTrigger>
             </TabsList>
@@ -149,6 +165,43 @@ export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
               )}
             </TabsContent>
 
+            {/* ---- Presupuestos ---- */}
+            <TabsContent value="presupuestos" className="pt-3">
+              {presuLoading ? (
+                <Cargando />
+              ) : presupuestos.length === 0 ? (
+                <Vacio icon={Receipt} texto="Este cliente no tiene presupuestos." />
+              ) : (
+                <div className="space-y-2">
+                  {presupuestos.map((p) => {
+                    const badge = ESTADO_PRES[p.estado];
+                    const Icon = badge.icon;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => setPresupuestoEditar(p.id)}
+                        className="w-full text-left flex items-center justify-between gap-3 rounded-lg border p-3 hover:border-primary/50 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold">{p.presupuesto_id}</span>
+                            <Badge variant="outline" className={badge.cls}>
+                              <Icon className="h-3 w-3 mr-1" /> {p.estado}
+                            </Badge>
+                            <Badge variant="outline">{p.moneda}</Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {formatDate(p.fecha)}
+                            {p.creador?.nombre ? ` · ${p.creador.nombre}` : ""}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </TabsContent>
+
             {/* ---- Reportes ---- */}
             <TabsContent value="reportes" className="pt-3">
               {reportes.isLoading ? (
@@ -195,6 +248,11 @@ export function ClienteFichaDialog({ open, onOpenChange, cliente }: Props) {
         open={!!obraDetalle}
         onOpenChange={(o) => !o && setObraDetalle(null)}
         obraId={obraDetalle}
+      />
+      <PresupuestoDialog
+        open={!!presupuestoEditar}
+        onOpenChange={(o) => !o && setPresupuestoEditar(null)}
+        presupuestoId={presupuestoEditar}
       />
     </>
   );

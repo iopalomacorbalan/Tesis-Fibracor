@@ -2,6 +2,7 @@ import { Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ClientesList } from "./clientes/ClientesList";
 import { ProveedoresList } from "./proveedores/ProveedoresList";
+import { PresupuestosPage } from "@/modules/presupuestos/PresupuestosPage";
 
 export default function CrmPage() {
   return (
@@ -20,6 +21,7 @@ export default function CrmPage() {
         <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0 pb-1"><TabsList className="w-max">
           <TabsTrigger value="clientes">👥 Clientes</TabsTrigger>
           <TabsTrigger value="proveedores">🚚 Proveedores</TabsTrigger>
+          <TabsTrigger value="presupuestos">📄 Presupuestos</TabsTrigger>
         </TabsList></div>
 
         <TabsContent value="clientes">
@@ -28,6 +30,10 @@ export default function CrmPage() {
 
         <TabsContent value="proveedores">
           <ProveedoresList />
+        </TabsContent>
+
+        <TabsContent value="presupuestos">
+          <PresupuestosPage />
         </TabsContent>
       </Tabs>
     </div>

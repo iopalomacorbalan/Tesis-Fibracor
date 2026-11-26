@@ -42,6 +42,7 @@ type ClienteInput = {
   telefono?: string | null;
   direccion?: string | null;
   notas?: string | null;
+  condicion_iva?: import("@/types/database").CondicionIva | null;
   recomendaciones?: string | null;
   recomendaciones_prioridad?: "normal" | "importante" | "critico" | null;
 };
@@ -72,6 +73,7 @@ export function useCrearCliente() {
           telefono: input.telefono ?? null,
           direccion: input.direccion ?? null,
           notas: input.notas ?? null,
+          condicion_iva: input.condicion_iva ?? "Responsable Inscripto",
           recomendaciones: input.recomendaciones ?? null,
           recomendaciones_prioridad: input.recomendaciones_prioridad ?? null,
           activo: true,
