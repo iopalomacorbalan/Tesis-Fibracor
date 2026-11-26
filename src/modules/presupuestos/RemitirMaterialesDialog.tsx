@@ -81,7 +81,7 @@ export function RemitirMaterialesDialog({ open, onOpenChange, presupuestoId }: P
 
   return (
     <Dialog open={open} onOpenChange={(o) => !procesando && onOpenChange(o)}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
         {isLoading || !p ? (
           <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
         ) : (
@@ -109,17 +109,23 @@ export function RemitirMaterialesDialog({ open, onOpenChange, presupuestoId }: P
                     const stock = it.item?.stock_disponible ?? 0;
                     const falta = stock < it.cantidad;
                     return (
-                      <label key={it.id} className="flex items-center gap-2 text-sm rounded-md border p-2">
-                        <input type="checkbox" checked={!!seleccion[it.id]}
+                      <label key={it.id} className="flex items-start gap-2 text-sm rounded-md border p-2">
+                        <input type="checkbox" className="mt-1 shrink-0" checked={!!seleccion[it.id]}
                           onChange={(e) => setSeleccion((s) => ({ ...s, [it.id]: e.target.checked }))} />
-                        <Package className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                        <span className="flex-1 min-w-0 truncate">{it.descripcion}</span>
-                        <span className="text-xs text-muted-foreground shrink-0">{it.cantidad} {it.unidad}</span>
-                        <Badge variant="outline" className={falta
-                          ? "bg-warning/15 text-warning border-warning/30"
-                          : "bg-success/15 text-success border-success/30"}>
-                          stock {stock}
-                        </Badge>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start gap-2">
+                            <Package className="h-3.5 w-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                            <span className="break-words">{it.descripcion}</span>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1 pl-5 flex-wrap">
+                            <span className="text-xs text-muted-foreground">{it.cantidad} {it.unidad}</span>
+                            <Badge variant="outline" className={falta
+                              ? "bg-warning/15 text-warning border-warning/30"
+                              : "bg-success/15 text-success border-success/30"}>
+                              stock {stock}
+                            </Badge>
+                          </div>
+                        </div>
                       </label>
                     );
                   })}

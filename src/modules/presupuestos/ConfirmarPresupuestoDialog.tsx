@@ -224,7 +224,7 @@ export function ConfirmarPresupuestoDialog({ open, onOpenChange, presupuestoId }
 
   return (
     <Dialog open={open} onOpenChange={(o) => !procesando && onOpenChange(o)}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
         {isLoading || !p ? (
           <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
         ) : (
