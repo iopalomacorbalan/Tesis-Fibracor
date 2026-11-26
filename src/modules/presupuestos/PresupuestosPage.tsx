@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   FileText, Plus, Search, Edit, Trash2, FileDown, Loader2,
   CheckCircle, XCircle, Clock,
@@ -45,6 +46,19 @@ export function PresupuestosPage() {
   const [eliminarItem, setEliminarItem] = useState<PresupuestoConRelaciones | null>(null);
   const [pdfId, setPdfId] = useState<string | null>(null);
   const [confirmarId, setConfirmarId] = useState<string | null>(null);
+
+  // Abrir un presupuesto puntual si viene ?ver=<id> (p. ej. desde Pendientes)
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const ver = params.get("ver");
+    if (ver) {
+      setEditarId(ver);
+      setDialogOpen(true);
+      const next = new URLSearchParams(params);
+      next.delete("ver");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
 
   const filtered = useMemo(() => {
     let r = presupuestos;
