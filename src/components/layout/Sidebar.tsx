@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import type { PermisosCustom } from "@/types/database";
 import { nivelPersonalizado } from "@/lib/permisos";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -241,11 +242,12 @@ function UserCard() {
           <div className="text-xs text-muted-foreground">{profile.area}</div>
         </div>
       </div>
+      <ThemeToggle className="mt-2" />
       <Button
         variant="ghost"
         size="sm"
         onClick={handleSignOut}
-        className="w-full justify-start mt-2 text-muted-foreground hover:text-destructive"
+        className="w-full justify-start mt-1 text-muted-foreground hover:text-destructive"
       >
         <LogOut className="h-4 w-4" />
         Cerrar sesión
