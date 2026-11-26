@@ -22,6 +22,7 @@ import {
 import { calcularTotales } from "./calculos";
 import { PresupuestoDialog } from "./PresupuestoDialog";
 import { ConfirmarPresupuestoDialog } from "./ConfirmarPresupuestoDialog";
+import { RemitirMaterialesDialog } from "./RemitirMaterialesDialog";
 import { generarPdfPresupuesto } from "@/lib/pdf/presupuestoPdf";
 import type { PresupuestoConRelaciones, EstadoPresupuesto } from "@/types/database";
 
@@ -46,16 +47,18 @@ export function PresupuestosPage() {
   const [eliminarItem, setEliminarItem] = useState<PresupuestoConRelaciones | null>(null);
   const [pdfId, setPdfId] = useState<string | null>(null);
   const [confirmarId, setConfirmarId] = useState<string | null>(null);
+  const [remitirId, setRemitirId] = useState<string | null>(null);
 
-  // Abrir un presupuesto puntual si viene ?ver=<id> (p. ej. desde Pendientes)
+  // Abrir un presupuesto puntual si viene ?ver=<id> o ?remitir=<id> (desde Pendientes)
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     const ver = params.get("ver");
-    if (ver) {
-      setEditarId(ver);
-      setDialogOpen(true);
+    const remitir = params.get("remitir");
+    if (ver || remitir) {
+      if (ver) { setEditarId(ver); setDialogOpen(true); }
+      if (remitir) setRemitirId(remitir);
       const next = new URLSearchParams(params);
-      next.delete("ver");
+      next.delete("ver"); next.delete("remitir");
       setParams(next, { replace: true });
     }
   }, [params, setParams]);
@@ -127,6 +130,7 @@ export function PresupuestosPage() {
                 else cambiarEstado.mutate({ id: p.id, estado });
               }}
               onPdf={() => { setPdfId(p.id); }}
+              onRemitir={() => setRemitirId(p.id)}
             />
           ))}
         </div>
@@ -145,6 +149,12 @@ export function PresupuestosPage() {
         open={!!confirmarId}
         onOpenChange={(o) => !o && setConfirmarId(null)}
         presupuestoId={confirmarId}
+      />
+
+      <RemitirMaterialesDialog
+        open={!!remitirId}
+        onOpenChange={(o) => !o && setRemitirId(null)}
+        presupuestoId={remitirId}
       />
 
       <ConfirmDialog
@@ -169,7 +179,7 @@ export function PresupuestosPage() {
 }
 
 function PresupuestoCard({
-  presupuesto: p, puedeEditar, generandoPdf, onEditar, onEliminar, onEstado, onPdf,
+  presupuesto: p, puedeEditar, generandoPdf, onEditar, onEliminar, onEstado, onPdf, onRemitir,
 }: {
   presupuesto: PresupuestoConRelaciones;
   puedeEditar: boolean;
@@ -178,6 +188,7 @@ function PresupuestoCard({
   onEliminar: () => void;
   onEstado: (e: EstadoPresupuesto) => void;
   onPdf: () => void;
+  onRemitir: () => void;
 }) {
   const badge = ESTADO_BADGE[p.estado];
   const Icon = badge.icon;
@@ -227,6 +238,12 @@ function PresupuestoCard({
                 <XCircle className="h-4 w-4 mr-1" /> Rechazar
               </Button>
             </>
+          )}
+          {puedeEditar && p.estado === "Confirmado" && (
+            <Button variant="outline" size="sm" className="text-primary border-primary/30"
+              onClick={onRemitir}>
+              <FileText className="h-4 w-4 mr-1" /> Remitir
+            </Button>
           )}
           {puedeEditar && p.estado !== "Pendiente" && (
             <Button variant="ghost" size="sm" onClick={() => onEstado("Pendiente")}>

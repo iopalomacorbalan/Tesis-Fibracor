@@ -43,7 +43,7 @@ export function usePresupuesto(id: string | null) {
           creador:usuarios!presupuestos_created_by_fkey(id, nombre),
           items:presupuesto_items(
             *,
-            item:inventario(id, item_id, descripcion, unidad, stock_disponible, precio_costo)
+            item:inventario(id, item_id, descripcion, unidad, stock_disponible, precio_costo, proveedor_principal_id)
           )
         `)
         .eq("id", id)
