@@ -195,6 +195,7 @@ export function ConfirmarPresupuestoDialog({ open, onOpenChange, presupuestoId }
           await crearCompra.mutateAsync({
             proveedor_id: provId,
             obra_id: null,
+            presupuesto_id: p.id,
             moneda,
             observaciones: `Faltantes del presupuesto ${p.presupuesto_id}.`,
             items: filas.map((c) => ({

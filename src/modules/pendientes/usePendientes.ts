@@ -28,11 +28,20 @@ export interface RemitoPendiente {
   facturacion_estado: string;
 }
 
+export interface PresupuestoPorEntregar {
+  id: string;
+  presupuesto_id: string;
+  cliente_nombre: string | null;
+  pendientes: number;      // cantidad de ítems de material sin remitir
+  conStock: number;        // cuántos de esos tienen stock suficiente
+}
+
 export interface Pendientes {
   presupuestos: PresupuestoPendiente[];
   ocs: OcPendiente[];
   remitosSinFirmar: RemitoPendiente[];
   remitosPorFacturar: RemitoPendiente[];
+  porEntregar: PresupuestoPorEntregar[];
 }
 
 /** Trae los 4 grupos de pendientes del CRM en una sola consulta por tabla. */
@@ -64,10 +73,24 @@ export function usePendientes() {
         `)
         .order("fecha", { ascending: true });
 
-      const [presuRes, ocRes, remRes] = await Promise.all([presuProm, ocProm, remProm]);
+      // 5) Presupuestos confirmados con material (de stock, no mano de obra) sin remitir
+      const entregaProm = supabase
+        .from("presupuestos")
+        .select(`
+          id, presupuesto_id, cliente:clientes(nombre),
+          items:presupuesto_items(id, item_id, es_mano_obra, remitido, cantidad,
+            item:inventario(stock_disponible))
+        `)
+        .eq("estado", "Confirmado")
+        .order("fecha", { ascending: true });
+
+      const [presuRes, ocRes, remRes, entregaRes] = await Promise.all([
+        presuProm, ocProm, remProm, entregaProm,
+      ]);
       if (presuRes.error) throw presuRes.error;
       if (ocRes.error) throw ocRes.error;
       if (remRes.error) throw remRes.error;
+      if (entregaRes.error) throw entregaRes.error;
 
       const presupuestos: PresupuestoPendiente[] = (presuRes.data ?? []).map((p: any) => ({
         id: p.id, presupuesto_id: p.presupuesto_id, fecha: p.fecha, moneda: p.moneda,
@@ -92,7 +115,23 @@ export function usePendientes() {
         (r) => r.firma_estado === "firmado" && r.facturacion_estado === "pendiente",
       );
 
-      return { presupuestos, ocs, remitosSinFirmar, remitosPorFacturar };
+      const porEntregar: PresupuestoPorEntregar[] = (entregaRes.data ?? [])
+        .map((p: any) => {
+          const mats = (p.items ?? []).filter(
+            (it: any) => it.item_id && !it.es_mano_obra && !it.remitido,
+          );
+          const conStock = mats.filter(
+            (it: any) => (it.item?.stock_disponible ?? 0) >= it.cantidad && (it.item?.stock_disponible ?? 0) > 0,
+          ).length;
+          return {
+            id: p.id, presupuesto_id: p.presupuesto_id,
+            cliente_nombre: p.cliente?.nombre ?? null,
+            pendientes: mats.length, conStock,
+          };
+        })
+        .filter((p: PresupuestoPorEntregar) => p.pendientes > 0);
+
+      return { presupuestos, ocs, remitosSinFirmar, remitosPorFacturar, porEntregar };
     },
   });
 }

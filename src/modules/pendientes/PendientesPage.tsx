@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  FileText, ShoppingCart, ScrollText, Receipt, Loader2, CheckCircle, XCircle, Clock,
+  FileText, ShoppingCart, ScrollText, Receipt, Loader2, CheckCircle, XCircle, Clock, Package,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,23 +12,23 @@ import { formatDate, cn } from "@/lib/utils";
 import { usePendientes, useMarcarFacturacion } from "./usePendientes";
 import type { UserArea } from "@/types/database";
 
-type CatKey = "presupuestos" | "ocs" | "sinFirmar" | "porFacturar";
+type CatKey = "presupuestos" | "ocs" | "porEntregar" | "sinFirmar" | "porFacturar";
 
 /** Qué categorías ve cada área. Dirección ve todo. */
 function categoriasPara(area: UserArea | undefined): Record<CatKey, boolean> {
   switch (area) {
     case "Direccion":
-      return { presupuestos: true, ocs: true, sinFirmar: true, porFacturar: true };
+      return { presupuestos: true, ocs: true, porEntregar: true, sinFirmar: true, porFacturar: true };
     case "Comercial":
-      return { presupuestos: true, ocs: false, sinFirmar: false, porFacturar: true };
+      return { presupuestos: true, ocs: false, porEntregar: true, sinFirmar: false, porFacturar: true };
     case "Contabilidad":
-      return { presupuestos: true, ocs: true, sinFirmar: false, porFacturar: true };
+      return { presupuestos: true, ocs: true, porEntregar: false, sinFirmar: false, porFacturar: true };
     case "Operaciones":
-      return { presupuestos: false, ocs: true, sinFirmar: true, porFacturar: false };
+      return { presupuestos: false, ocs: true, porEntregar: true, sinFirmar: true, porFacturar: false };
     case "Paniol":
-      return { presupuestos: false, ocs: true, sinFirmar: true, porFacturar: false };
+      return { presupuestos: false, ocs: true, porEntregar: true, sinFirmar: true, porFacturar: false };
     default:
-      return { presupuestos: false, ocs: false, sinFirmar: true, porFacturar: false };
+      return { presupuestos: false, ocs: false, porEntregar: false, sinFirmar: true, porFacturar: false };
   }
 }
 
@@ -41,6 +41,7 @@ const OC_ESTADO_CLS: Record<string, string> = {
 const CAT_META: Record<CatKey, { label: string; icon: any }> = {
   presupuestos: { label: "Presupuestos por aprobar", icon: FileText },
   ocs: { label: "OC por ingresar", icon: ShoppingCart },
+  porEntregar: { label: "Material por entregar", icon: Package },
   sinFirmar: { label: "Remitos sin firmar", icon: ScrollText },
   porFacturar: { label: "Listos para facturar", icon: Receipt },
 };
@@ -56,6 +57,7 @@ export function PendientesPage() {
   const counts: Record<CatKey, number> = {
     presupuestos: data?.presupuestos.length ?? 0,
     ocs: data?.ocs.length ?? 0,
+    porEntregar: data?.porEntregar.length ?? 0,
     sinFirmar: data?.remitosSinFirmar.length ?? 0,
     porFacturar: data?.remitosPorFacturar.length ?? 0,
   };
@@ -153,6 +155,23 @@ export function PendientesPage() {
                 titulo={c.compra_id}
                 sub={`${c.proveedor_nombre ?? "—"}${c.fecha_solicitud ? ` · ${formatDate(c.fecha_solicitud)}` : ""}`}
                 extra={<Badge variant="outline" className={OC_ESTADO_CLS[c.estado] ?? ""}>{c.estado}</Badge>}
+              />
+            ))
+          )}
+
+          {sel === "porEntregar" && (
+            counts.porEntregar === 0 ? <Vacio /> :
+            data.porEntregar.map((p) => (
+              <FilaPendiente
+                key={p.id}
+                onClick={() => navigate(`/crm?tab=presupuestos&remitir=${p.id}`)}
+                titulo={p.presupuesto_id}
+                sub={`${p.cliente_nombre ?? "—"} · ${p.pendientes} material(es) sin remitir`}
+                extra={
+                  p.conStock > 0
+                    ? <Badge variant="outline" className="bg-success/15 text-success border-success/30">{p.conStock} con stock</Badge>
+                    : <Badge variant="outline" className="bg-warning/15 text-warning border-warning/30">sin stock</Badge>
+                }
               />
             ))
           )}

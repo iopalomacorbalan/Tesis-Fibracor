@@ -30,6 +30,7 @@ export function useCompras() {
 type CompraInput = {
   proveedor_id: string | null;
   obra_id?: string | null;
+  presupuesto_id?: string | null;
   moneda?: "ARS" | "USD";
   observaciones?: string | null;
   items: Array<{
@@ -67,6 +68,7 @@ export function useCrearCompra() {
         .insert({
           proveedor_id: input.proveedor_id,
           obra_id: input.obra_id ?? null,
+          presupuesto_id: input.presupuesto_id ?? null,
           fecha_solicitud: new Date().toISOString().slice(0, 10),
           estado: "Solicitada",
           solicitado_por: userId ?? null,
