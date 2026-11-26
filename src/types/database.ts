@@ -318,6 +318,49 @@ export interface ReporteConRelaciones extends Reporte {
   tecnicos_presentes?: Usuario[];
 }
 
+// ====== PRESUPUESTOS / COTIZACIONES ======
+export type EstadoPresupuesto = "Pendiente" | "Confirmado" | "Rechazado";
+
+export interface Presupuesto {
+  id: string;
+  presupuesto_id: string;            // PRES-001
+  cliente_id: string | null;
+  fecha: string;
+  validez_dias: number;
+  moneda: "ARS" | "USD";
+  margen_global: number;             // % por defecto
+  estado: EstadoPresupuesto;
+  mostrar_stock_pdf: boolean;
+  observaciones: string | null;
+  obra_id: string | null;            // se llena al confirmar (Etapa 2)
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PresupuestoItem {
+  id: string;
+  presupuesto_id: string;            // FK a presupuestos.id
+  item_id: string | null;            // FK a inventario (null = manual)
+  descripcion: string;
+  unidad: string;
+  cantidad: number;
+  costo_unitario: number;            // en la moneda del presupuesto
+  margen: number | null;             // % del ítem; null = usa margen_global
+  orden: number;
+  comprar: boolean;                  // Etapa 2
+  cantidad_comprar: number | null;   // Etapa 2
+  created_at: string;
+  // relación opcional
+  item?: Inventario | null;
+}
+
+export interface PresupuestoConRelaciones extends Presupuesto {
+  cliente?: Cliente | null;
+  items?: PresupuestoItem[];
+  creador?: Usuario | null;
+}
+
 // Database type permisivo para Supabase
 export interface Database {
   public: { Tables: Record<string, any> };
