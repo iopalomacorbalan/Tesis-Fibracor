@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { Sidebar } from "./Sidebar";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/lib/auth";
 
 export function AppLayout() {
@@ -64,8 +65,11 @@ export function AppLayout() {
                 className="h-7 w-auto rounded"
               />
             </div>
-            <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold text-xs">
-              {profile?.nombre.split(" ").slice(0, 2).map(s => s[0]).join("") || "?"}
+            <div className="flex items-center gap-1">
+              <ThemeToggle variant="icono" />
+              <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-semibold text-xs">
+                {profile?.nombre.split(" ").slice(0, 2).map(s => s[0]).join("") || "?"}
+              </div>
             </div>
           </div>
         </header>
