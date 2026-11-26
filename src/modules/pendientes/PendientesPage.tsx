@@ -162,7 +162,7 @@ export function PendientesPage() {
             data.remitosSinFirmar.map((r) => (
               <FilaPendiente
                 key={r.id}
-                onClick={() => navigate(`/remitos?remito=${r.id}&accion=qr`)}
+                onClick={() => navigate(`/remitos?remito=${r.id}`)}
                 titulo={r.remito_id}
                 sub={`${r.cliente_nombre ?? "—"}${r.fecha ? ` · ${formatDate(r.fecha)}` : ""}`}
                 extra={<Badge variant="outline" className="bg-warning/15 text-warning border-warning/30">Sin firmar</Badge>}
@@ -175,7 +175,7 @@ export function PendientesPage() {
             data.remitosPorFacturar.map((r) => (
               <div key={r.id} className="rounded-lg border p-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <button onClick={() => navigate(`/remitos?remito=${r.id}&accion=ver`)} className="min-w-0 text-left flex-1">
+                  <button onClick={() => navigate(`/remitos?remito=${r.id}`)} className="min-w-0 text-left flex-1">
                     <div className="font-semibold text-sm">{r.remito_id}</div>
                     <div className="text-xs text-muted-foreground truncate">
                       {r.cliente_nombre ?? "—"}{r.fecha ? ` · ${formatDate(r.fecha)}` : ""}

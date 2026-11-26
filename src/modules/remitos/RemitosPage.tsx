@@ -41,8 +41,10 @@ export default function RemitosPage() {
     if (id && remitos.length > 0) {
       const found = remitos.find((r) => r.id === id);
       if (found) {
-        if (params.get("accion") === "qr") setRemQR(found);
-        else setRemExportar(found);
+        const accion = params.get("accion");
+        if (accion === "qr") setRemQR(found);
+        else if (accion === "ver") setRemExportar(found);
+        else { setRemEditar(found); setDialogOpen(true); }
       }
       const next = new URLSearchParams(params);
       next.delete("remito"); next.delete("accion");
