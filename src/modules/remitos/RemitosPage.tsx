@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Plus, Search, FileText, AlertCircle, Briefcase, User,
   FileDown, Edit, Trash2, Eye, ScrollText, QrCode,
@@ -32,6 +33,22 @@ export default function RemitosPage() {
   const [remEliminar, setRemEliminar] = useState<RemitoConRelaciones | null>(null);
   const [remExportar, setRemExportar] = useState<RemitoConRelaciones | null>(null);
   const [remQR, setRemQR] = useState<RemitoConRelaciones | null>(null);
+
+  // Abrir un remito puntual si viene ?remito=<id>&accion=qr|ver (desde Pendientes)
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const id = params.get("remito");
+    if (id && remitos.length > 0) {
+      const found = remitos.find((r) => r.id === id);
+      if (found) {
+        if (params.get("accion") === "qr") setRemQR(found);
+        else setRemExportar(found);
+      }
+      const next = new URLSearchParams(params);
+      next.delete("remito"); next.delete("accion");
+      setParams(next, { replace: true });
+    }
+  }, [params, remitos, setParams]);
 
   const puedeCrear = puedeEditarModulo(profile, "/remitos", ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"]);
   const puedeEditar = puedeCrear;

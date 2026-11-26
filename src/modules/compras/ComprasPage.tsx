@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Plus, Search, ShoppingCart, AlertCircle, Briefcase,
   CheckCircle, Clock, Package, X, FileDown, Eye,
@@ -45,6 +46,19 @@ export default function ComprasPage() {
   const [exportarOC, setExportarOC] = useState<CompraConRelaciones | null>(null);
   const [verCompra, setVerCompra] = useState<CompraConRelaciones | null>(null);
   const [tab, setTab] = useState<"ocs" | "pendientes">("ocs");
+
+  // Abrir una OC puntual si viene ?oc=<id> (p. ej. desde Pendientes)
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const oc = params.get("oc");
+    if (oc && compras.length > 0) {
+      const found = compras.find((c) => c.id === oc);
+      if (found) setVerCompra(found);
+      const next = new URLSearchParams(params);
+      next.delete("oc");
+      setParams(next, { replace: true });
+    }
+  }, [params, compras, setParams]);
 
   const { data: pendientes = [] } = useItemsPendientesOc();
 
