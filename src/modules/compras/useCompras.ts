@@ -34,7 +34,7 @@ type CompraInput = {
   moneda?: "ARS" | "USD";
   observaciones?: string | null;
   items: Array<{
-    item_id: string;
+    item_id: string | null;
     descripcion: string;
     cantidad_solicitada: number;
     precio_unitario: number;
@@ -84,7 +84,7 @@ export function useCrearCompra() {
       if (input.items.length > 0) {
         const rows = input.items.map(it => ({
           compra_id: compraRow.id,
-          item_id: it.item_id,
+          item_id: it.item_id ?? null,
           descripcion: it.descripcion,
           cantidad_solicitada: it.cantidad_solicitada,
           cantidad_recibida: 0,
