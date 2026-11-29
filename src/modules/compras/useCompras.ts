@@ -32,6 +32,7 @@ type CompraInput = {
   obra_id?: string | null;
   presupuesto_id?: string | null;
   moneda?: "ARS" | "USD";
+  tc_billete?: number | null;
   observaciones?: string | null;
   items: Array<{
     item_id: string | null;
@@ -74,6 +75,7 @@ export function useCrearCompra() {
           solicitado_por: userId ?? null,
           total_estimado: total,
           moneda: input.moneda ?? "ARS",
+          tc_billete: input.tc_billete ?? null,
           observaciones: input.observaciones ?? null,
         } as any)
         .select()

@@ -157,17 +157,29 @@ export function useVincularRemito() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (args: { presupuestoId: string; remitoId: string; itemIds: string[] }) => {
+      // Guardar el último remito en la cabecera (referencia).
       const { error } = await supabase
         .from("presupuestos")
         .update({ remito_id: args.remitoId } as any)
         .eq("id", args.presupuestoId);
       if (error) throw error;
+
+      // Marcar los ítems como remitidos. Pedimos .select() para saber cuántas
+      // filas se actualizaron: si RLS u otra causa impide el update, devuelve
+      // 0 filas sin error, y así lo detectamos en vez de fallar en silencio.
       if (args.itemIds.length > 0) {
-        const { error: e2 } = await supabase
+        const { data: updated, error: e2 } = await supabase
           .from("presupuesto_items")
           .update({ remitido: true } as any)
-          .in("id", args.itemIds);
+          .in("id", args.itemIds)
+          .select("id");
         if (e2) throw e2;
+        if (!updated || updated.length < args.itemIds.length) {
+          throw new Error(
+            "El remito se generó, pero no se pudieron marcar todos los ítems como remitidos " +
+            `(${updated?.length ?? 0}/${args.itemIds.length}). Avisá para revisar permisos.`
+          );
+        }
       }
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
