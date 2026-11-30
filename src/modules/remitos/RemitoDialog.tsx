@@ -643,7 +643,7 @@ export function RemitoDialog({ open, onOpenChange, remito, obraIdFijo }: Props) 
                   items={(remito.items ?? []) as any[]}
                   inventario={inventario}
                   onEdit={(id, patch) => editarItem.mutateAsync({ id, patch })}
-                  onDelete={(id) => eliminarItem.mutateAsync(id)}
+                  onDelete={(id, movimientoId) => eliminarItem.mutateAsync({ id, movimiento_id: movimientoId })}
                   onAdd={(args) => agregarItem.mutateAsync({ remito_id: remito.id, ...args })}
                 />
               </CardContent>
@@ -715,7 +715,7 @@ function RemitoItemsEditor({ remitoId: _remitoId, items, inventario, onEdit, onD
   items: any[];
   inventario: any[];
   onEdit: (id: string, patch: any) => Promise<any>;
-  onDelete: (id: string) => Promise<any>;
+  onDelete: (id: string, movimientoId: string | null) => Promise<any>;
   onAdd: (args: any) => Promise<any>;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -749,11 +749,27 @@ function RemitoItemsEditor({ remitoId: _remitoId, items, inventario, onEdit, onD
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("¿Eliminar este item del remito?")) return;
+  const handleDelete = async (it: any) => {
+    const movimientoId: string | null = it.movimiento_id ?? null;
+    // ¿El retiro lo creó el remito? (entrega directa, sin obra). Si es así, al
+    // borrarlo el stock vuelve al inventario. Si viene de obra, solo vuelve a remitibles.
+    const esRetiroDeObra = !!movimientoId && !!it.movimiento?.obra_id;
+    let msg: string;
+    if (!movimientoId) {
+      msg = "¿Eliminar este ítem del remito?";
+    } else if (esRetiroDeObra) {
+      msg = "¿Quitar este ítem del remito? El material volverá a quedar disponible para remitir en la obra (no se modifica el stock).";
+    } else {
+      msg = "¿Quitar este ítem del remito? Se revierte la entrega y el material vuelve al inventario.";
+    }
+    if (!confirm(msg)) return;
     try {
-      await onDelete(id);
-      toast.success("Item eliminado");
+      await onDelete(it.id, movimientoId);
+      toast.success(
+        !movimientoId ? "Ítem eliminado"
+          : esRetiroDeObra ? "Ítem quitado del remito (volvió a remitibles)"
+          : "Ítem quitado y stock devuelto al inventario"
+      );
     } catch (e: any) {
       toast.error("Error: " + e.message);
     }
@@ -833,7 +849,8 @@ function RemitoItemsEditor({ remitoId: _remitoId, items, inventario, onEdit, onD
                         {it.item?.descripcion ?? it.descripcion_libre ?? "—"}
                       </span>
                       {isLinked && (
-                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-warning/15 text-warning border border-warning/30">
+                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-warning/15 text-warning border border-warning/30"
+                          title="Vinculado a un retiro de stock. Al quitarlo del remito, el material vuelve a quedar disponible para remitir.">
                           Vinculado a movimiento
                         </span>
                       )}
@@ -845,11 +862,13 @@ function RemitoItemsEditor({ remitoId: _remitoId, items, inventario, onEdit, onD
                       <Button type="button" variant="ghost" size="sm" onClick={() => startEdit(it)}>
                         Editar
                       </Button>
-                      {!isLinked && (
-                        <Button type="button" variant="ghost" size="sm" onClick={() => handleDelete(it.id)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
+                      <Button type="button" variant="ghost" size="sm" className="text-destructive"
+                        onClick={() => handleDelete(it)}
+                        title={isLinked
+                          ? "Quitar del remito (revierte stock o vuelve a remitibles)"
+                          : "Eliminar ítem del remito"}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   </div>
                 )}

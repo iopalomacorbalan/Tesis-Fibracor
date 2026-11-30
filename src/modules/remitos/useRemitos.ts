@@ -29,7 +29,8 @@ export function useRemitos(obraId?: string | null) {
           creador:usuarios!remitos_created_by_fkey(id, nombre),
           items:remito_items(
             *,
-            item:inventario(id, item_id, descripcion, unidad, categoria)
+            item:inventario(id, item_id, descripcion, unidad, categoria),
+            movimiento:movimientos(id, obra_id, remito_id, tipo)
           )
         `);
       if (obraId) q = q.eq("obra_id", obraId);
@@ -59,7 +60,8 @@ export function useRemito(id: string | undefined) {
           creador:usuarios!remitos_created_by_fkey(id, nombre),
           items:remito_items(
             *,
-            item:inventario(id, item_id, descripcion, unidad, categoria)
+            item:inventario(id, item_id, descripcion, unidad, categoria),
+            movimiento:movimientos(id, obra_id, remito_id, tipo)
           )
         `)
         .eq("id", id)
@@ -174,6 +176,7 @@ export function useCrearRemito() {
               item_id: it.item_id,
               cantidad: it.cantidad,
               obra_id: input.obra_id ?? null,
+              remito_id: remRow.id, // marca que este retiro lo creó el remito (para revertir stock al borrar)
               ejecutado_por: userId ?? null,
               observaciones: `Entrega vía remito ${remitoIdReal}` +
                 (input.cliente_id ? " (entrega directa)" : ""),
@@ -270,12 +273,26 @@ export function useEliminarRemito() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
+      // 1) Revertir stock: borrar los movimientos de Retiro que ESTE remito creó
+      //    (remito_id = id). El trigger movimientos_recalc_stock repone el stock.
+      //    Los retiros que venían de una obra (remito_id NULL) NO se tocan: el
+      //    material estaba legítimamente retirado en la obra.
+      const { error: errMov } = await supabase
+        .from("movimientos")
+        .delete()
+        .eq("remito_id", id)
+        .eq("tipo", "Retiro");
+      if (errMov) throw errMov;
+
+      // 2) Borrar el remito (los remito_items caen por cascada).
       const { error } = await supabase.from("remitos").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [KEY] });
       qc.invalidateQueries({ queryKey: ["items_remitables"] });
+      qc.invalidateQueries({ queryKey: ["inventario"] });
+      qc.invalidateQueries({ queryKey: ["movimientos"] });
     },
   });
 }
@@ -300,15 +317,47 @@ export function useEditarRemitoItem() {
   });
 }
 
-/** Eliminar item del remito (no afecta stock - el remito es solo registro de entrega) */
+/**
+ * Eliminar un item del remito.
+ * - Si el item está vinculado a un retiro CREADO por el remito (entrega directa),
+ *   se borra también ese movimiento → el stock vuelve al inventario (trigger).
+ * - Si el retiro venía de una obra (lo generó el técnico), NO se toca el stock:
+ *   el material simplemente vuelve a quedar disponible para remitir en la obra.
+ * Para distinguirlo, consultamos el movimiento: si su remito_id apunta a un
+ * remito, lo creó el remito y se revierte; si es NULL, viene de obra.
+ */
 export function useEliminarRemitoItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("remito_items").delete().eq("id", id);
+    mutationFn: async (args: { id: string; movimiento_id?: string | null }) => {
+      // 1) Borrar la fila del remito.
+      const { error } = await supabase.from("remito_items").delete().eq("id", args.id);
       if (error) throw error;
+
+      // 2) Si tenía movimiento vinculado, ver si lo creó el remito (remito_id no nulo)
+      //    para revertir el stock. Los retiros de obra (remito_id NULL) se dejan.
+      if (args.movimiento_id) {
+        const { data: mov, error: eSel } = await supabase
+          .from("movimientos")
+          .select("id, remito_id, tipo")
+          .eq("id", args.movimiento_id)
+          .maybeSingle();
+        if (eSel) throw eSel;
+        if (mov && (mov as any).tipo === "Retiro" && (mov as any).remito_id) {
+          const { error: eDel } = await supabase
+            .from("movimientos")
+            .delete()
+            .eq("id", args.movimiento_id);
+          if (eDel) throw eDel;
+        }
+      }
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: [KEY] });
+      qc.invalidateQueries({ queryKey: ["items_remitables"] });
+      qc.invalidateQueries({ queryKey: ["inventario"] });
+      qc.invalidateQueries({ queryKey: ["movimientos"] });
+    },
   });
 }
 
