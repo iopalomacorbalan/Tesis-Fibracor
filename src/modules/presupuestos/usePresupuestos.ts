@@ -209,7 +209,7 @@ export function useBuscarInventario(busqueda: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("inventario")
-        .select("id, item_id, descripcion, unidad, stock_disponible, precio_costo, marca, sku, ficha_tecnica_url")
+        .select("id, item_id, descripcion, unidad, stock_disponible, precio_costo, moneda_costo, marca, sku, ficha_tecnica_url")
         .eq("activo", true)
         .or(`descripcion.ilike.%${busqueda}%,item_id.ilike.%${busqueda}%,codigo_barras.ilike.%${busqueda}%,sku.ilike.%${busqueda}%,marca.ilike.%${busqueda}%`)
         .order("descripcion")

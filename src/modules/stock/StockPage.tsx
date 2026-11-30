@@ -337,6 +337,11 @@ function ItemCard({
                   {item.marca}
                 </span>
               )}
+              {item.moneda_costo === "USD" && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/15 text-primary border border-primary/30">
+                  Costo USD
+                </span>
+              )}
               {item.numero_serie && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-muted text-muted-foreground">
                   S/N: {item.numero_serie}

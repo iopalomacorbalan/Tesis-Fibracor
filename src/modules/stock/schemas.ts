@@ -16,6 +16,7 @@ export const itemSchema = z.object({
   proveedor_principal_id: z.string().uuid().nullable().optional(),
   precio_costo: z.coerce.number().min(0).optional(),
   precio_lista: z.coerce.number().min(0).optional(),
+  moneda_costo: z.enum(["ARS", "USD"]).optional(),
   ubicacion_fisica: z.string().max(50, "Máx 50 caracteres").optional().or(z.literal("")),
 });
 

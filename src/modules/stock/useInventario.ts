@@ -68,6 +68,7 @@ type ItemInput = {
   proveedor_principal_id?: string | null;
   precio_costo?: number;
   precio_lista?: number;
+  moneda_costo?: "ARS" | "USD";
   ubicacion_fisica?: string | null;
 };
 
@@ -109,6 +110,7 @@ export function useCrearItem() {
           proveedor_principal_id: input.proveedor_principal_id ?? null,
           precio_costo: input.precio_costo ?? 0,
           precio_lista: input.precio_lista ?? 0,
+          moneda_costo: input.moneda_costo ?? "ARS",
           ubicacion_fisica: input.ubicacion_fisica ?? null,
           activo: true,
         } as any)

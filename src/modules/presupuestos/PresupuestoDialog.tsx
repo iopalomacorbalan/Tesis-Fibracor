@@ -127,7 +127,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
       _key: crypto.randomUUID(), _esManual: false, _stock: inv.stock_disponible,
       item_id: inv.id, descripcion: inv.descripcion, unidad: inv.unidad ?? "ud.",
       cantidad: 1, costo_unitario: inv.precio_costo ?? 0, margen: null,
-      moneda_costo: moneda,
+      moneda_costo: inv.moneda_costo ?? moneda, // hereda la moneda del producto
       iva_alicuota: 21,
       orden: prev.length, comprar: false, cantidad_comprar: null,
       remitido: false, es_mano_obra: false,
@@ -329,6 +329,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                     {inv.sku && <span className="text-muted-foreground"> · SKU {inv.sku}</span>}
                   </span>
                   <span className="text-xs text-muted-foreground shrink-0">
+                    {inv.moneda_costo === "USD" && <span className="text-primary font-medium">USD · </span>}
                     stock {inv.stock_disponible} {inv.unidad}
                   </span>
                 </button>

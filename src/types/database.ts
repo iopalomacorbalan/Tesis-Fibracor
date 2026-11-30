@@ -95,6 +95,7 @@ export interface Inventario {
   proveedor_principal_id: string | null;
   precio_costo: number;
   precio_lista: number;
+  moneda_costo: "ARS" | "USD";          // moneda en que están cargados los precios de este producto
   ubicacion_fisica: string | null;
   activo: boolean;
   created_at: string;
