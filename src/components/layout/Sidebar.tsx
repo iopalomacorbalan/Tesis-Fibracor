@@ -33,6 +33,7 @@ const NAV: NavItem[] = [
 
   // Proyectos
   { to: "/obras", icon: Briefcase, label: "Obras", group: "Proyectos" },
+  { to: "/reportes", icon: FileText, label: "Reportes", group: "Proyectos" },
   { to: "/calendario", icon: CalendarDays, label: "Calendario", group: "Proyectos" },
 
   // Operaciones
@@ -239,8 +240,8 @@ function UserCard() {
           <div className="text-sm font-medium truncate">{profile.nombre}</div>
           <div className="text-xs text-muted-foreground">{profile.area}</div>
         </div>
+        <ThemeToggle variant="icono" className="shrink-0" />
       </div>
-      <ThemeToggle className="mt-2" />
       <Button
         variant="ghost"
         size="sm"

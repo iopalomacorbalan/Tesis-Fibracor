@@ -20,6 +20,7 @@ export function ThemeToggle({
       <button
         type="button"
         onClick={alternar}
+        title={esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
         aria-label={esOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
         className={cn(
           "h-9 w-9 rounded-md hover:bg-accent flex items-center justify-center text-muted-foreground",
