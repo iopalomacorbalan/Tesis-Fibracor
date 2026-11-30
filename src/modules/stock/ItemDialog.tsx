@@ -32,6 +32,8 @@ const empty: ItemFormValues = {
   stock_minimo: 0,
   numero_serie: "",
   codigo_barras: "",
+  sku: "",
+  ficha_tecnica_url: "",
   proveedor_principal_id: null,
   precio_costo: 0,
   precio_lista: 0,
@@ -66,6 +68,8 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
         stock_minimo: item.stock_minimo,
         numero_serie: item.numero_serie ?? "",
         codigo_barras: item.codigo_barras ?? "",
+        sku: item.sku ?? "",
+        ficha_tecnica_url: item.ficha_tecnica_url ?? "",
         proveedor_principal_id: item.proveedor_principal_id,
         precio_costo: item.precio_costo,
         precio_lista: item.precio_lista,
@@ -102,6 +106,8 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
             stock_minimo: aStock(parsed.data.stock_minimo) ?? 0,
             numero_serie: parsed.data.numero_serie || null,
             codigo_barras: parsed.data.codigo_barras?.trim() || null,
+            sku: parsed.data.sku?.trim() || null,
+            ficha_tecnica_url: parsed.data.ficha_tecnica_url?.trim() || null,
             proveedor_principal_id: parsed.data.proveedor_principal_id ?? null,
             precio_costo: parsed.data.precio_costo ?? 0,
             precio_lista: parsed.data.precio_lista ?? 0,
@@ -118,6 +124,8 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
           stock_minimo: aStock(parsed.data.stock_minimo),
           numero_serie: parsed.data.numero_serie || null,
           codigo_barras: parsed.data.codigo_barras?.trim() || null,
+          sku: parsed.data.sku?.trim() || null,
+          ficha_tecnica_url: parsed.data.ficha_tecnica_url?.trim() || null,
           proveedor_principal_id: parsed.data.proveedor_principal_id ?? null,
           precio_costo: parsed.data.precio_costo,
           precio_lista: parsed.data.precio_lista,
@@ -226,6 +234,21 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
+              <Label htmlFor="sku">Código alternativo / SKU</Label>
+              <Input
+                id="sku"
+                placeholder="Ej: FSM-80S (código de fábrica/proveedor)"
+                value={form.sku ?? ""}
+                onChange={(e) => setForm(f => ({ ...f, sku: e.target.value }))}
+                className={errors["sku"] ? "border-destructive" : ""}
+                autoComplete="off"
+              />
+              {errors["sku"]
+                ? <p className="text-sm text-destructive">{errors["sku"]}</p>
+                : <p className="text-[10px] text-muted-foreground">Se puede buscar por este código y aparece en el presupuesto.</p>}
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="numero_serie">Número de serie</Label>
               <Input
                 id="numero_serie"
@@ -234,7 +257,9 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
                 onChange={(e) => setForm(f => ({ ...f, numero_serie: e.target.value }))}
               />
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="ubicacion_fisica">Ubicación en pañol</Label>
               <Input
@@ -265,6 +290,25 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
             <p className="text-[10px] text-muted-foreground">
               Poné el cursor acá y escaneá con la lectora Honeywell, o escribí un código propio. Sirve para buscar y cargar el item rápido.
             </p>
+          </div>
+
+          {/* Link a la ficha técnica (página oficial del producto) */}
+          <div className="space-y-2">
+            <Label htmlFor="ficha_tecnica_url" className="flex items-center gap-1.5">
+              🔗 Link ficha técnica <span className="text-xs text-muted-foreground font-normal">(opcional)</span>
+            </Label>
+            <Input
+              id="ficha_tecnica_url"
+              type="url"
+              placeholder="https://… (página oficial / ficha técnica)"
+              value={form.ficha_tecnica_url ?? ""}
+              onChange={(e) => setForm(f => ({ ...f, ficha_tecnica_url: e.target.value }))}
+              className={errors["ficha_tecnica_url"] ? "border-destructive" : ""}
+              autoComplete="off"
+            />
+            {errors["ficha_tecnica_url"]
+              ? <p className="text-sm text-destructive">{errors["ficha_tecnica_url"]}</p>
+              : <p className="text-[10px] text-muted-foreground">En el PDF del presupuesto, la descripción de este ítem será un enlace clickeable a esta página.</p>}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

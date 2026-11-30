@@ -8,6 +8,10 @@ export const itemSchema = z.object({
   stock_minimo: z.coerce.number().min(0).optional(),
   numero_serie: z.string().nullable().optional().or(z.literal("")),
   codigo_barras: z.string().nullable().optional().or(z.literal("")),
+  sku: z.string().max(80, "Máx 80 caracteres").nullable().optional().or(z.literal("")),
+  ficha_tecnica_url: z.string()
+    .url("Debe ser una URL válida (https://...)")
+    .nullable().optional().or(z.literal("")),
   proveedor_principal_id: z.string().uuid().nullable().optional(),
   precio_costo: z.coerce.number().min(0).optional(),
   precio_lista: z.coerce.number().min(0).optional(),

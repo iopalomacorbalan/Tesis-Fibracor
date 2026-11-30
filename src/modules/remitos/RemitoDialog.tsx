@@ -159,7 +159,9 @@ export function RemitoDialog({ open, onOpenChange, remito, obraIdFijo }: Props) 
   const onEscanearCodigo = (codigo: string) => {
     const cod = codigo.trim();
     if (!cod) return;
-    const inv = inventario.find(i => i.codigo_barras && i.codigo_barras.trim() === cod);
+    const codLower = cod.toLowerCase();
+    const inv = inventario.find(i => i.codigo_barras && i.codigo_barras.trim() === cod)
+      ?? inventario.find(i => i.sku && i.sku.trim().toLowerCase() === codLower);
     if (!inv) {
       toast.error(`Código "${cod}" no encontrado en el inventario`);
       return;
@@ -555,8 +557,8 @@ export function RemitoDialog({ open, onOpenChange, remito, obraIdFijo }: Props) 
                                 { value: "manual", label: "📝 Escribir descripción manual" },
                                 ...inventario.map(it => ({
                                   value: it.id,
-                                  label: it.descripcion,
-                                  searchText: `${it.item_id}${it.numero_serie ? ` · S/N ${it.numero_serie}` : ""}`,
+                                  label: it.sku ? `${it.descripcion} · SKU ${it.sku}` : it.descripcion,
+                                  searchText: `${it.item_id}${it.sku ? ` · SKU ${it.sku}` : ""}${it.numero_serie ? ` · S/N ${it.numero_serie}` : ""}`,
                                   hint: `${it.stock_disponible} disp.`,
                                 })),
                               ]}

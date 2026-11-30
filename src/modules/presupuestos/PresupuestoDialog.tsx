@@ -325,6 +325,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                   <span className="text-sm">
                     <span className="font-medium">{inv.descripcion}</span>
                     <span className="text-muted-foreground"> · {inv.item_id}</span>
+                    {inv.sku && <span className="text-muted-foreground"> · SKU {inv.sku}</span>}
                   </span>
                   <span className="text-xs text-muted-foreground shrink-0">
                     stock {inv.stock_disponible} {inv.unidad}
