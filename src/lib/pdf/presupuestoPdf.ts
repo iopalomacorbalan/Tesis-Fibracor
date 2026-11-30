@@ -33,18 +33,19 @@ export async function generarPdfPresupuesto(args: {
 
   const doc = new jsPDF({ unit: "mm", format: "a4" });
 
-  // ====== ENCABEZADO (logo + datos de la empresa a la derecha) ======
+  // ====== ENCABEZADO (logo a la izq, título a la der) ======
   let y = await drawHeader(doc, "Presupuesto", p.presupuesto_id);
 
-  // Datos de la empresa, arriba a la derecha (bajo el header)
+  // Datos de la empresa debajo del título (derecha), sin pisar el título/código.
   doc.setFontSize(8);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...PDF_COLORS.text);
-  doc.text(COMPANY.razonSocial, PAGE.width - PAGE.margin, 13.5, { align: "right" });
+  doc.text(COMPANY.razonSocial, PAGE.width - PAGE.margin, 29, { align: "right" });
   doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
   doc.setTextColor(...PDF_COLORS.muted);
-  doc.text(`CUIT ${COMPANY.cuit}`, PAGE.width - PAGE.margin, 17.5, { align: "right" });
-  if (COMPANY.email) doc.text(COMPANY.email, PAGE.width - PAGE.margin, 21.5, { align: "right" });
+  doc.text(`CUIT ${COMPANY.cuit}${COMPANY.email ? "  ·  " + COMPANY.email : ""}`,
+    PAGE.width - PAGE.margin, 33, { align: "right" });
 
   // ====== DATOS DEL CLIENTE / PRESUPUESTO ======
   y = sectionTitle(doc, "Datos del presupuesto", y);
