@@ -199,32 +199,33 @@ export function CompraDialog({ open, onOpenChange }: Props) {
           <div className="space-y-1.5">
             <Label>Ítems *</Label>
             <div className="border rounded-md overflow-hidden">
-              {/* encabezado */}
-              <div className={`grid gap-1 px-2 py-1.5 bg-secondary/40 text-[11px] font-medium text-muted-foreground
-                ${verPrecios ? "grid-cols-[1fr_4rem_5rem_5rem_1.5rem]" : "grid-cols-[1fr_5rem_1.5rem]"}`}>
+              {/* encabezado (solo desktop) */}
+              <div className={`hidden sm:grid gap-1 px-2 py-1.5 bg-secondary/40 text-[11px] font-medium text-muted-foreground
+                ${verPrecios ? "sm:grid-cols-[1fr_4rem_5rem_5rem_1.5rem]" : "sm:grid-cols-[1fr_5rem_1.5rem]"}`}>
                 <span>Producto</span>
                 <span className="text-right">Cant.</span>
                 {verPrecios && <span className="text-right">Precio</span>}
                 {verPrecios && <span className="text-right">Subtotal</span>}
                 <span></span>
               </div>
-              {/* filas */}
-              <div className="max-h-[40vh] overflow-y-auto divide-y">
+              {/* filas: tarjeta apilada en mobile, grilla en desktop */}
+              <div className="max-h-[46vh] overflow-y-auto divide-y">
                 {filas.map((f) => {
                   const sub = f.cantidad * f.precio;
                   const vacia = !f.item_id && !f.descripcion.trim();
                   return (
                     <div key={f._key}
-                      className={`grid gap-1 px-2 py-1.5 items-center
-                        ${verPrecios ? "grid-cols-[1fr_4rem_5rem_5rem_1.5rem]" : "grid-cols-[1fr_5rem_1.5rem]"}`}>
-                      {/* producto / descripción */}
-                      <div className="min-w-0">
+                      className={`px-2 py-2 flex flex-col gap-2
+                        sm:grid sm:gap-1 sm:py-1.5 sm:items-center
+                        ${verPrecios ? "sm:grid-cols-[1fr_4rem_5rem_5rem_1.5rem]" : "sm:grid-cols-[1fr_5rem_1.5rem]"}`}>
+                      {/* producto / descripción + borrar (el borrar va acá en mobile) */}
+                      <div className="min-w-0 flex items-center gap-1">
                         {f.manual ? (
-                          <Input className="h-8" placeholder="Descripción (manual)"
+                          <Input className="h-9 sm:h-8 flex-1" placeholder="Descripción (manual)"
                             value={f.descripcion}
                             onChange={(e) => setFila(f._key, { descripcion: e.target.value })} />
                         ) : (
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 flex-1 min-w-0">
                             <SearchableSelect
                               value={f.item_id}
                               onChange={(v) => elegirProducto(f._key, v)}
@@ -234,32 +235,50 @@ export function CompraDialog({ open, onOpenChange }: Props) {
                             {vacia && (
                               <button type="button" title="Cargar ítem manual"
                                 onClick={() => hacerManual(f._key)}
-                                className="h-8 w-8 shrink-0 rounded-md border flex items-center justify-center text-muted-foreground hover:text-primary">
-                                <PenLine className="h-3.5 w-3.5" />
+                                className="h-9 w-9 sm:h-8 sm:w-8 shrink-0 rounded-md border flex items-center justify-center text-muted-foreground hover:text-primary">
+                                <PenLine className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                               </button>
                             )}
                           </div>
                         )}
+                        {/* borrar — visible en mobile al lado del producto, oculto en desktop (va en su columna) */}
+                        {!vacia && (
+                          <button type="button" onClick={() => quitarFila(f._key)}
+                            className="sm:hidden h-9 w-9 shrink-0 flex items-center justify-center text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
-                      {/* cantidad */}
-                      <Input className="h-8 text-right" type="number" min="0" step="any"
-                        value={vacia ? "" : (f.cantidad || "")}
-                        onChange={(e) => setFila(f._key, { cantidad: parseFloat(e.target.value) || 0 })} />
-                      {/* precio */}
-                      {verPrecios && (
-                        <Input className="h-8 text-right" type="number" min="0" step="any"
-                          value={vacia ? "" : (f.precio || "")}
-                          onChange={(e) => setFila(f._key, { precio: parseFloat(e.target.value) || 0 })} />
-                      )}
-                      {/* subtotal */}
-                      {verPrecios && (
-                        <span className="text-right text-xs tabular-nums text-muted-foreground truncate">
-                          {vacia ? "" : formatCurrency(sub, moneda)}
-                        </span>
-                      )}
-                      {/* borrar */}
+
+                      {/* cantidad / precio / subtotal: fila con etiquetas en mobile, columnas en desktop */}
+                      <div className="flex items-end gap-2 sm:contents">
+                        <label className="flex-1 sm:flex-none">
+                          <span className="block text-[10px] text-muted-foreground sm:hidden">Cantidad</span>
+                          <Input className="h-9 sm:h-8 text-right" type="number" min="0" step="any"
+                            value={vacia ? "" : (f.cantidad || "")}
+                            onChange={(e) => setFila(f._key, { cantidad: parseFloat(e.target.value) || 0 })} />
+                        </label>
+                        {verPrecios && (
+                          <label className="flex-1 sm:flex-none">
+                            <span className="block text-[10px] text-muted-foreground sm:hidden">Precio</span>
+                            <Input className="h-9 sm:h-8 text-right" type="number" min="0" step="any"
+                              value={vacia ? "" : (f.precio || "")}
+                              onChange={(e) => setFila(f._key, { precio: parseFloat(e.target.value) || 0 })} />
+                          </label>
+                        )}
+                        {verPrecios && (
+                          <div className="flex-1 sm:flex-none text-right">
+                            <span className="block text-[10px] text-muted-foreground sm:hidden">Subtotal</span>
+                            <span className="block text-sm sm:text-xs tabular-nums text-muted-foreground truncate py-2 sm:py-0">
+                              {vacia ? "—" : formatCurrency(sub, moneda)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* borrar — columna en desktop (oculto en mobile, ya está arriba) */}
                       <button type="button" onClick={() => quitarFila(f._key)}
-                        className={`h-7 w-6 flex items-center justify-center text-destructive ${vacia ? "invisible" : ""}`}>
+                        className={`hidden sm:flex h-7 w-6 items-center justify-center text-destructive ${vacia ? "sm:invisible" : ""}`}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
