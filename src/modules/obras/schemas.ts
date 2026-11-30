@@ -15,6 +15,8 @@ export const obraSchema = z.object({
   tecnicos_ids: z.array(z.string().uuid()).min(1, "Asigná al menos un técnico"),
   // Opcionales: no todas las obras los tienen
   maps_url: z.string().nullable().optional().or(z.literal("")),
+  materiales_detalle: z.string().nullable().optional(),
+  mano_obra_detalle: z.string().nullable().optional(),
   observaciones: z.string().nullable().optional(),
 }).refine(
   o => !o.fecha_inicio_est || !o.fecha_fin_est || o.fecha_fin_est >= o.fecha_inicio_est,

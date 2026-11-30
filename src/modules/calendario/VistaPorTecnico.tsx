@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useTecnicos } from "@/modules/obras/useUsuarios";
 import type { EstadoObra, ObraConRelaciones } from "@/types/database";
@@ -31,6 +32,14 @@ function lunesDe(d: Date): Date {
   return sumarDias(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -dia);
 }
 const mismoDia = (a: Date, b: Date) => diasEntre(a, b) === 0;
+
+const CLASE_SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground";
+const ALTO_MIN_FILA = 46;    // para que entren el nombre y la etiqueta
+
+type Disponibilidad = "todos" | "libres" | "con_obras" | "superpuestos";
+
+/** Para buscar sin importar mayúsculas ni acentos */
+const normalizar = (s: string) => s.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 interface Tramo {
   obra: ObraConRelaciones;
@@ -87,21 +96,58 @@ export function VistaPorTecnico({ obras }: { obras: ObraConRelaciones[] }) {
   const [inicio, setInicio] = useState(() => lunesDe(hoy));
   const [totalDias, setTotalDias] = useState(28);
 
+  // Filtros
+  const [tecnicoSel, setTecnicoSel] = useState("todos");
+  const [texto, setTexto] = useState("");
+  const [estados, setEstados] = useState<EstadoObra[]>([]); // vacío = todos
+  const [disponibilidad, setDisponibilidad] = useState<Disponibilidad>("todos");
+
+  const hayFiltros = tecnicoSel !== "todos" || texto.trim() !== "" || estados.length > 0 || disponibilidad !== "todos";
+  const limpiar = () => { setTecnicoSel("todos"); setTexto(""); setEstados([]); setDisponibilidad("todos"); };
+  const alternarEstado = (e: EstadoObra) =>
+    setEstados(prev => (prev.includes(e) ? prev.filter(x => x !== e) : [...prev, e]));
+
   const dias = useMemo(() => Array.from({ length: totalDias }, (_, i) => sumarDias(inicio, i)), [inicio, totalDias]);
 
   const obrasActivas = useMemo(() => obras.filter(o => o.estado !== "Cancelada"), [obras]);
 
   // Una fila por técnico (aparezca o no en alguna obra) + una fila para las obras sin técnicos
   const filas = useMemo(() => {
+    const q = normalizar(texto);
+    const filtraObras = q !== "" || estados.length > 0;
+    const coincide = (o: ObraConRelaciones) =>
+      (estados.length === 0 || estados.includes(o.estado))
+      && (q === "" || normalizar(`${o.obra_id} ${o.nombre_obra ?? ""} ${o.cliente?.nombre ?? ""} ${o.sitio ?? ""}`).includes(q));
+
     const porTecnico = [...tecnicos]
       .sort((a, b) => a.nombre.localeCompare(b.nombre))
+      .filter(t => tecnicoSel === "todos" || t.id === tecnicoSel)
       .map(t => {
         const propias = obrasActivas.filter(o => o.tecnicos?.some(x => x.id === t.id));
-        return { id: t.id, nombre: t.nombre, ...armarTramos(propias, inicio, totalDias) };
-      });
-    const sinTecnico = obrasActivas.filter(o => !o.tecnicos || o.tecnicos.length === 0);
-    return { porTecnico, sinTecnico: { ...armarTramos(sinTecnico, inicio, totalDias), cantidad: sinTecnico.length } };
-  }, [tecnicos, obrasActivas, inicio, totalDias]);
+        // La ocupación se calcula con TODAS sus obras: un filtro no puede hacer que alguien parezca libre
+        const real = armarTramos(propias, inicio, totalDias);
+        const mostrado = filtraObras ? armarTramos(propias.filter(coincide), inicio, totalDias) : real;
+        return {
+          id: t.id, nombre: t.nombre, ...mostrado,
+          libre: real.tramos.length === 0,
+          aLaVez: real.carriles,
+        };
+      })
+      .filter(f =>
+        disponibilidad === "todos"
+        || (disponibilidad === "libres" && f.libre)
+        || (disponibilidad === "con_obras" && !f.libre)
+        || (disponibilidad === "superpuestos" && f.aLaVez > 1))
+      // Si se buscan obras o estados, solo quedan los técnicos que tienen alguna que coincida
+      .filter(f => !filtraObras || f.tramos.length > 0);
+
+    const sinTecnico = obrasActivas.filter(o => (!o.tecnicos || o.tecnicos.length === 0) && coincide(o));
+    const verSinTecnico = tecnicoSel === "todos" && disponibilidad === "todos";
+    return {
+      porTecnico,
+      sinTecnico: { ...armarTramos(sinTecnico, inicio, totalDias), cantidad: verSinTecnico ? sinTecnico.length : 0 },
+    };
+  }, [tecnicos, obrasActivas, inicio, totalDias, tecnicoSel, texto, estados, disponibilidad]);
 
   const fin = dias[dias.length - 1];
   const rango = `${inicio.toLocaleDateString("es-AR", { day: "numeric", month: "short" })} – ${fin.toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" })}`;
@@ -143,7 +189,7 @@ export function VistaPorTecnico({ obras }: { obras: ObraConRelaciones[] }) {
               background: color.bg,
               color: color.text,
               height: ALTO_CARRIL - 4,
-              marginTop: 2,
+              alignSelf: "center",
             }}
             className={cn(
               "z-10 px-2 text-xs font-medium truncate text-left hover:brightness-110 transition",
@@ -161,7 +207,10 @@ export function VistaPorTecnico({ obras }: { obras: ObraConRelaciones[] }) {
   const Fila = ({ nombre, tramos, carriles, etiqueta }: { nombre: string; tramos: Tramo[]; carriles: number; etiqueta?: React.ReactNode }) => (
     <div
       className="grid border-t border-border relative"
-      style={{ gridTemplateColumns: columnas, gridTemplateRows: `repeat(${carriles}, ${ALTO_CARRIL}px)` }}
+      style={{
+        gridTemplateColumns: columnas,
+        gridTemplateRows: `repeat(${carriles}, ${carriles === 1 ? ALTO_MIN_FILA : ALTO_CARRIL}px)`,
+      }}
     >
       <div
         style={{ gridColumn: 1, gridRow: "1 / -1" }}
@@ -203,14 +252,73 @@ export function VistaPorTecnico({ obras }: { obras: ObraConRelaciones[] }) {
         </label>
       </div>
 
-      {/* Leyenda */}
-      <div className="flex flex-wrap gap-3 px-1 text-xs text-muted-foreground">
-        {(["Pendiente OIO", "En ejecucion", "Para cierre", "Cerrada"] as EstadoObra[]).map(e => (
-          <div key={e} className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm" style={{ background: COLOR_POR_ESTADO[e].bg }} />
-            <span>{e === "En ejecucion" ? "En ejecución" : e}</span>
-          </div>
-        ))}
+      {/* Filtros */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={texto}
+            onChange={e => setTexto(e.target.value)}
+            placeholder="Buscar obra, cliente o sitio..."
+            aria-label="Buscar obra, cliente o sitio"
+            className="h-9 pl-8 text-sm"
+          />
+        </div>
+        <select
+          value={tecnicoSel}
+          onChange={e => setTecnicoSel(e.target.value)}
+          aria-label="Filtrar por técnico"
+          className={cn(CLASE_SELECT, tecnicoSel !== "todos" && "border-primary text-primary")}
+        >
+          <option value="todos">Todos los técnicos</option>
+          {[...tecnicos].sort((a, b) => a.nombre.localeCompare(b.nombre)).map(t => (
+            <option key={t.id} value={t.id}>{t.nombre}</option>
+          ))}
+        </select>
+        <select
+          value={disponibilidad}
+          onChange={e => setDisponibilidad(e.target.value as Disponibilidad)}
+          aria-label="Filtrar por disponibilidad"
+          className={cn(CLASE_SELECT, disponibilidad !== "todos" && "border-primary text-primary")}
+        >
+          <option value="todos">Cualquier disponibilidad</option>
+          <option value="libres">Libres en estas fechas</option>
+          <option value="con_obras">Con obras en estas fechas</option>
+          <option value="superpuestos">Con obras superpuestas</option>
+        </select>
+        {hayFiltros && (
+          <Button variant="ghost" size="sm" className="h-9" onClick={limpiar}>
+            <X className="h-4 w-4" /> Limpiar filtros
+          </Button>
+        )}
+      </div>
+
+      {/* Estados: la leyenda de colores también filtra (se pueden elegir varios) */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {(["Pendiente OIO", "En ejecucion", "Para cierre", "Cerrada"] as EstadoObra[]).map(e => {
+          const activo = estados.includes(e);
+          return (
+            <button
+              key={e}
+              type="button"
+              onClick={() => alternarEstado(e)}
+              aria-pressed={activo}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-3 py-1 transition-colors",
+                activo ? "border-primary bg-primary/10 text-foreground font-medium" : "border-border text-muted-foreground hover:bg-accent",
+                estados.length > 0 && !activo && "opacity-60",
+              )}
+            >
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ background: COLOR_POR_ESTADO[e].bg }} />
+              {e === "En ejecucion" ? "En ejecución" : e}
+            </button>
+          );
+        })}
+        {hayFiltros && (
+          <span className="text-muted-foreground ml-1">
+            Mostrando {filas.porTecnico.length} de {tecnicos.length} técnicos
+          </span>
+        )}
       </div>
 
       <div className="bg-card border rounded-lg overflow-x-auto">
@@ -237,7 +345,7 @@ export function VistaPorTecnico({ obras }: { obras: ObraConRelaciones[] }) {
 
           {filas.porTecnico.length === 0 && (
             <div className="border-t border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              No hay técnicos registrados.
+              {tecnicos.length === 0 ? "No hay técnicos registrados." : "Ningún técnico coincide con esos filtros."}
             </div>
           )}
 
@@ -248,11 +356,11 @@ export function VistaPorTecnico({ obras }: { obras: ObraConRelaciones[] }) {
               tramos={f.tramos}
               carriles={f.carriles}
               etiqueta={
-                f.tramos.length === 0 ? (
+                f.libre ? (
                   <span className="text-[11px] text-success">Libre</span>
-                ) : f.carriles > 1 ? (
+                ) : f.aLaVez > 1 ? (
                   <span className="text-[11px] text-warning flex items-center gap-1">
-                    <AlertTriangle className="h-3 w-3" /> {f.carriles} obras a la vez
+                    <AlertTriangle className="h-3 w-3" /> {f.aLaVez} obras a la vez
                   </span>
                 ) : null
               }

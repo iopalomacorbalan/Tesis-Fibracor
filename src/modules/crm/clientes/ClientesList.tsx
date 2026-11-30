@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   Plus, Search, Edit, Trash2, Mail, Phone, MapPin, FileText,
-  Users, AlertCircle, Building2,
+  Users, AlertCircle, Building2, FolderOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useClientes, useEliminarCliente } from "./useClientes";
 import { ClienteDialog } from "./ClienteDialog";
+import { ClienteFichaDialog } from "./ClienteFichaDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import type { Cliente } from "@/types/database";
 import { Paginacion, usePaginacion } from "@/components/ui/paginacion";
 
@@ -23,8 +25,9 @@ export function ClientesList() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [clienteEditar, setClienteEditar] = useState<Cliente | null>(null);
   const [clienteEliminar, setClienteEliminar] = useState<Cliente | null>(null);
+  const [clienteFicha, setClienteFicha] = useState<Cliente | null>(null);
 
-  const puedeEditar = profile && ["Direccion", "Operaciones", "Comercial", "Contabilidad"].includes(profile.area);
+  const puedeEditar = puedeEditarModulo(profile, "/crm", ["Direccion", "Operaciones", "Comercial", "Contabilidad"]);
 
   const filtered = useMemo(() => {
     if (!search) return clientes;
@@ -117,6 +120,7 @@ export function ClientesList() {
               puedeEditar={!!puedeEditar}
               onEditar={(cl) => { setClienteEditar(cl); setDialogOpen(true); }}
               onEliminar={(cl) => setClienteEliminar(cl)}
+              onVerFicha={(cl) => setClienteFicha(cl)}
             />
           ))}
         </div>
@@ -128,6 +132,11 @@ export function ClientesList() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         cliente={clienteEditar}
+      />
+      <ClienteFichaDialog
+        open={!!clienteFicha}
+        onOpenChange={(o) => !o && setClienteFicha(null)}
+        cliente={clienteFicha}
       />
       <ConfirmDialog
         open={!!clienteEliminar}
@@ -144,12 +153,13 @@ export function ClientesList() {
 }
 
 function ClienteCard({
-  cliente, puedeEditar, onEditar, onEliminar,
+  cliente, puedeEditar, onEditar, onEliminar, onVerFicha,
 }: {
   cliente: Cliente;
   puedeEditar: boolean;
   onEditar: (c: Cliente) => void;
   onEliminar: (c: Cliente) => void;
+  onVerFicha: (c: Cliente) => void;
 }) {
   return (
     <Card className="hover:border-primary/40 transition-colors">
@@ -214,6 +224,16 @@ function ClienteCard({
               )}
             </div>
           </div>
+        </div>
+        <div className="mt-3 pt-3 border-t">
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => onVerFicha(cliente)}
+          >
+            <FolderOpen className="h-4 w-4 mr-1.5" /> Ver documentos
+          </Button>
         </div>
       </CardContent>
     </Card>

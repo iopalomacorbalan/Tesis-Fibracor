@@ -24,6 +24,7 @@ import { EliminarObraDialog } from "./EliminarObraDialog";
 import { ReporteDialog } from "@/modules/reportes/ReporteDialog";
 import { formatDate, formatCurrency, cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { puedeVerPrecios } from "@/lib/permissions";
 import type { ObraConRelaciones, EstadoObra } from "@/types/database";
 import { Paginacion, usePaginacion } from "@/components/ui/paginacion";
@@ -62,11 +63,12 @@ export default function ObrasPage() {
   const [obraReabrir, setObraReabrir] = useState<ObraConRelaciones | null>(null);
   const [obraReporte, setObraReporte] = useState<ObraConRelaciones | null>(null);
 
-  const puedeEditar = profile && ["Direccion", "Operaciones", "Comercial"].includes(profile.area);
+  const puedeEditar = puedeEditarModulo(profile, "/obras", ["Direccion", "Operaciones", "Comercial"]);
   const puedeEliminar = !!profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);
   const puedeCerrar = profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);
   const puedeGestionarExtras = profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);
-  const puedeReabrir = profile && profile.area === "Direccion";
+  // Reabrir: Dirección y Operaciones (salvo que a esa persona se le haya dejado Obras en "solo ver" o sin acceso)
+  const puedeReabrir = !!profile && ["Direccion", "Operaciones"].includes(profile.area) && !!puedeEditar;
   const verPrecios = puedeVerPrecios(profile?.area);
 
   const obrasFiltradas = useMemo(() => {
@@ -291,7 +293,7 @@ export default function ObrasPage() {
           }
         }}
       />
-      {/* Reabrir (de Cerrada → En ejecucion, solo Dirección) */}
+      {/* Reabrir (de Cerrada → En ejecucion, Dirección y Operaciones) */}
       <ConfirmDialog
         open={!!obraReabrir}
         onOpenChange={(o) => !o && setObraReabrir(null)}

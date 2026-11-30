@@ -28,9 +28,14 @@ const empty: ClienteFormValues = {
   telefono: "",
   direccion: "",
   notas: "",
+  condicion_iva: "Responsable Inscripto",
   recomendaciones: "",
   recomendaciones_prioridad: "normal",
 };
+
+const CONDICIONES_IVA = [
+  "Responsable Inscripto", "Consumidor Final", "Exento",
+] as const;
 
 export function ClienteDialog({ open, onOpenChange, cliente, onCreated }: Props) {
   const isEdit = !!cliente;
@@ -50,6 +55,7 @@ export function ClienteDialog({ open, onOpenChange, cliente, onCreated }: Props)
         telefono: cliente.telefono ?? "",
         direccion: cliente.direccion ?? "",
         notas: cliente.notas ?? "",
+        condicion_iva: cliente.condicion_iva ?? "Responsable Inscripto",
         recomendaciones: cliente.recomendaciones ?? "",
         recomendaciones_prioridad: cliente.recomendaciones_prioridad ?? "normal",
       });
@@ -78,6 +84,7 @@ export function ClienteDialog({ open, onOpenChange, cliente, onCreated }: Props)
         telefono: parsed.data.telefono,
         direccion: parsed.data.direccion,
         notas: parsed.data.notas?.trim() || null,
+        condicion_iva: parsed.data.condicion_iva ?? "Responsable Inscripto",
         recomendaciones: parsed.data.recomendaciones?.trim() || null,
         recomendaciones_prioridad: parsed.data.recomendaciones?.trim()
           ? (parsed.data.recomendaciones_prioridad ?? "normal")
@@ -146,6 +153,23 @@ export function ClienteDialog({ open, onOpenChange, cliente, onCreated }: Props)
               />
               {errors["contacto"] && <p className="text-sm text-destructive">{errors["contacto"]}</p>}
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="condicion_iva">Condición de IVA</Label>
+            <select
+              id="condicion_iva"
+              value={form.condicion_iva ?? "Responsable Inscripto"}
+              onChange={(e) => setForm(f => ({ ...f, condicion_iva: e.target.value as ClienteFormValues["condicion_iva"] }))}
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1"
+            >
+              {CONDICIONES_IVA.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Se autocompleta en los presupuestos de este cliente (se puede cambiar por presupuesto).
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Trash2, Package, PenLine } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { SearchableSelect } from "@/components/ui/searchable-select";
+import { BuscadorProductos } from "@/components/ui/buscador-productos";
 import { useCrearCompra } from "./useCompras";
 import { useProveedores } from "@/modules/crm/proveedores/useProveedores";
 import { useObras } from "@/modules/obras/useObras";
@@ -25,11 +25,13 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-type ItemDraft = {
-  item_id: string;
+type Fila = {
+  _key: string;
+  item_id: string | null;   // null = manual
   descripcion: string;
-  cantidad_solicitada: number;
-  precio_unitario: number;
+  manual: boolean;
+  cantidad: number;
+  precio: number;
 };
 
 export function CompraDialog({ open, onOpenChange }: Props) {
@@ -43,64 +45,68 @@ export function CompraDialog({ open, onOpenChange }: Props) {
   const [proveedorId, setProveedorId] = useState<string | null>(null);
   const [obraId, setObraId] = useState<string | null>(null);
   const [moneda, setMoneda] = useState<"ARS" | "USD">("ARS");
+  const [tc, setTc] = useState<string>("");
   const [observaciones, setObservaciones] = useState("");
-  const [itemsDraft, setItemsDraft] = useState<ItemDraft[]>([
-    { item_id: "", descripcion: "", cantidad_solicitada: 1, precio_unitario: 0 },
-  ]);
+  const [filas, setFilas] = useState<Fila[]>([]);
 
   useEffect(() => {
     if (open) {
-      setProveedorId(null);
-      setObraId(null);
-      setMoneda("ARS");
-      setObservaciones("");
-      setItemsDraft([{ item_id: "", descripcion: "", cantidad_solicitada: 1, precio_unitario: 0 }]);
+      setProveedorId(null); setObraId(null); setMoneda("ARS"); setTc("");
+      setObservaciones(""); setFilas([]);
     }
   }, [open]);
 
   const obrasActivas = obras.filter(o => ["Pendiente OIO", "En ejecucion"].includes(o.estado));
 
-  const addItem = () => setItemsDraft([
-    ...itemsDraft,
-    { item_id: "", descripcion: "", cantidad_solicitada: 1, precio_unitario: 0 },
-  ]);
-
-  const removeItem = (idx: number) => {
-    if (itemsDraft.length === 1) return;
-    setItemsDraft(itemsDraft.filter((_, i) => i !== idx));
-  };
-
-  const updateItem = (idx: number, patch: Partial<ItemDraft>) => {
-    setItemsDraft(itemsDraft.map((it, i) => i === idx ? { ...it, ...patch } : it));
-  };
-
-  const onItemSeleccion = (idx: number, value: string) => {
-    const inv = items.find(i => i.id === value);
-    updateItem(idx, {
-      item_id: value,
-      descripcion: inv?.descripcion ?? "",
-      precio_unitario: inv?.precio_costo ?? 0,
+  // Agregar producto del inventario: si ya está, suma 1; si no, nueva línea.
+  const agregarProducto = (itemId: string) => {
+    const inv = items.find(i => i.id === itemId);
+    if (!inv) return;
+    setFilas(prev => {
+      const existe = prev.find(f => f.item_id === itemId);
+      if (existe) {
+        return prev.map(f => f._key === existe._key ? { ...f, cantidad: f.cantidad + 1 } : f);
+      }
+      return [...prev, {
+        _key: crypto.randomUUID(), item_id: itemId, descripcion: inv.descripcion,
+        manual: false, cantidad: 1, precio: (inv as any).precio_costo ?? 0,
+      }];
     });
   };
 
-  const totalCalc = useMemo(
-    () => itemsDraft.reduce((s, it) => s + (it.cantidad_solicitada * it.precio_unitario), 0),
-    [itemsDraft]
+  const agregarManual = () => {
+    setFilas(prev => [...prev, {
+      _key: crypto.randomUUID(), item_id: null, descripcion: "", manual: true, cantidad: 1, precio: 0,
+    }]);
+  };
+
+  const setFila = (key: string, patch: Partial<Fila>) =>
+    setFilas(prev => prev.map(f => f._key === key ? { ...f, ...patch } : f));
+  const quitarFila = (key: string) => setFilas(prev => prev.filter(f => f._key !== key));
+
+  const filasValidas = filas.filter(f => (f.item_id || f.descripcion.trim()) && f.cantidad > 0);
+  const total = useMemo(
+    () => filasValidas.reduce((s, f) => s + f.cantidad * f.precio, 0),
+    [filasValidas]
   );
+  const tcNum = tc.trim() === "" ? null : Number(tc);
+  const totalPesos = moneda === "USD" && tcNum ? total * tcNum : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!proveedorId) { toast.error("Seleccioná un proveedor"); return; }
-    const itemsValid = itemsDraft.filter(it => it.item_id && it.cantidad_solicitada > 0);
-    if (itemsValid.length === 0) { toast.error("Agregá al menos un ítem válido"); return; }
-
+    if (filasValidas.length === 0) { toast.error("Agregá al menos un ítem"); return; }
+    if (filas.some(f => f.manual && !f.descripcion.trim())) {
+      toast.error("Hay ítems manuales sin descripción"); return;
+    }
     try {
       const oc = await crear.mutateAsync({
-        proveedor_id: proveedorId,
-        obra_id: obraId,
-        moneda,
+        proveedor_id: proveedorId, obra_id: obraId, moneda, tc_billete: tcNum,
         observaciones: observaciones || null,
-        items: itemsValid,
+        items: filasValidas.map(f => ({
+          item_id: f.item_id, descripcion: f.descripcion,
+          cantidad_solicitada: f.cantidad, precio_unitario: f.precio,
+        })),
       });
       toast.success(`Orden ${oc.compra_id} creada`);
       onOpenChange(false);
@@ -109,36 +115,36 @@ export function CompraDialog({ open, onOpenChange }: Props) {
     }
   };
 
+  const invOptions = useMemo(() => items.map(it => ({
+    value: it.id,
+    label: it.descripcion,
+    searchText: `${it.item_id}${(it as any).numero_serie ? ` · S/N ${(it as any).numero_serie}` : ""}`,
+    hint: `${it.stock_disponible} disp.`,
+  })), [items]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="w-[calc(100vw-2rem)] sm:w-auto max-w-[min(60rem,calc(100vw-2rem))] max-h-[92vh] overflow-y-auto overflow-x-hidden sm:p-6">
         <DialogHeader>
           <DialogTitle>Nueva orden de compra</DialogTitle>
-          <DialogDescription>Crear OC con uno o más ítems</DialogDescription>
+          <DialogDescription>Buscá productos arriba; se agregan a la lista de abajo.</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Proveedor *</Label>
               <Select value={proveedorId ?? ""} onValueChange={(v) => setProveedorId(v || null)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar proveedor..." />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="Seleccionar proveedor..." /></SelectTrigger>
                 <SelectContent>
-                  {proveedores.map(p => (
-                    <SelectItem key={p.id} value={p.id}>{p.nombre}</SelectItem>
-                  ))}
+                  {proveedores.map(p => <SelectItem key={p.id} value={p.id}>{p.nombre}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
-
             <div className="space-y-2">
               <Label>Obra (opcional)</Label>
               <Select value={obraId ?? "ninguna"} onValueChange={(v) => setObraId(v === "ninguna" ? null : v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Sin obra asociada" />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="Sin obra asociada" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ninguna">— sin asociar —</SelectItem>
                   {obrasActivas.map(o => (
@@ -151,122 +157,120 @@ export function CompraDialog({ open, onOpenChange }: Props) {
             </div>
           </div>
 
-          {/* Moneda */}
-          <div className="space-y-2">
-            <Label>Moneda de la orden</Label>
-            <div className="flex gap-2">
-              {([
-                { v: "ARS", label: "$ Pesos (ARS)" },
-                { v: "USD", label: "US$ Dólares (USD)" },
-              ] as const).map(opt => (
-                <button
-                  key={opt.v}
-                  type="button"
-                  onClick={() => setMoneda(opt.v)}
-                  className={`flex-1 text-sm px-3 py-2 rounded-lg border transition-colors ${
-                    moneda === opt.v
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-input hover:border-primary/30"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Items */}
-          <div className="space-y-2">
-            <div className="flex justify-between items-center">
-              <Label>Ítems a comprar *</Label>
-              <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                <Plus className="h-3.5 w-3.5" /> Agregar ítem
-              </Button>
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-2">
-              {itemsDraft.map((draft, idx) => {
-                const subtotal = draft.cantidad_solicitada * draft.precio_unitario;
-                return (
-                  <div key={idx} className="rounded-md border bg-secondary/20 p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-muted-foreground">Ítem #{idx + 1}</span>
-                      {itemsDraft.length > 1 && (
-                        <Button
-                          type="button" variant="ghost" size="icon"
-                          onClick={() => removeItem(idx)}
-                          className="h-7 w-7 text-destructive"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      )}
-                    </div>
-
-                    <SearchableSelect
-                      value={draft.item_id || null}
-                      onChange={(v) => v && onItemSeleccion(idx, v)}
-                      placeholder="Seleccionar ítem del inventario..."
-                      options={items.map(it => ({
-                        value: it.id,
-                        label: it.descripcion,
-                        searchText: `${it.item_id}${it.numero_serie ? ` · S/N ${it.numero_serie}` : ""}`,
-                        hint: `${it.stock_disponible} disp.`,
-                      }))}
-                    />
-
-                    <div className={`grid gap-2 ${verPrecios ? "grid-cols-3" : "grid-cols-1"}`}>
-                      <div>
-                        <Label className="text-[10px]">Cantidad</Label>
-                        <Input
-                          type="number"
-                          min="0.01" step="any"
-                          value={draft.cantidad_solicitada || ""}
-                          onChange={(e) => updateItem(idx, { cantidad_solicitada: parseFloat(e.target.value) || 0 })}
-                        />
-                      </div>
-                      {verPrecios && (
-                        <>
-                          <div>
-                            <Label className="text-[10px]">Precio unitario</Label>
-                            <Input
-                              type="number"
-                              min="0" step="any"
-                              value={draft.precio_unitario || ""}
-                              onChange={(e) => updateItem(idx, { precio_unitario: parseFloat(e.target.value) || 0 })}
-                            />
-                          </div>
-                          <div>
-                            <Label className="text-[10px]">Subtotal</Label>
-                            <div className="h-10 flex items-center px-3 text-sm font-medium border rounded-md bg-background">
-                              {formatCurrency(subtotal, moneda)}
-                            </div>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              <Label>Moneda de la orden</Label>
+              <div className="flex gap-2">
+                {([{ v: "ARS", label: "$ ARS" }, { v: "USD", label: "US$ USD" }] as const).map(opt => (
+                  <button key={opt.v} type="button" onClick={() => setMoneda(opt.v)}
+                    className={`flex-1 text-sm px-3 py-2 rounded-lg border transition-colors ${
+                      moneda === opt.v
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background text-muted-foreground border-input hover:border-primary/30"
+                    }`}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-
-            {verPrecios && (
-              <div className="flex justify-end pt-2">
-                <div className="text-right">
-                  <div className="text-xs text-muted-foreground">Total estimado</div>
-                  <div className="text-2xl font-bold">{formatCurrency(totalCalc, moneda)}</div>
-                </div>
+            {moneda === "USD" && (
+              <div className="space-y-2">
+                <Label>TC Billete (equivalente en $)</Label>
+                <Input type="number" min="0" step="any" placeholder="Ej: 1050"
+                  value={tc} onChange={(e) => setTc(e.target.value)} />
               </div>
             )}
           </div>
 
+          {/* ===== Buscador fijo arriba ===== */}
+          <div className="space-y-2">
+            <Label>Ítems *</Label>
+            <BuscadorProductos
+              options={invOptions}
+              onSelect={agregarProducto}
+              onManual={agregarManual}
+            />
+
+            {/* ===== Lista de cargados ===== */}
+            {filas.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-5 border rounded-md border-dashed">
+                Todavía no agregaste ítems. Buscalos arriba o cargá uno manual.
+              </p>
+            ) : (
+              <div className="border rounded-md divide-y max-h-[46vh] sm:max-h-[50vh] overflow-y-auto">
+                {filas.map((f) => {
+                  const sub = f.cantidad * f.precio;
+                  return (
+                    <div key={f._key} className="p-2.5 sm:p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+                      {/* descripción */}
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        {f.manual
+                          ? <PenLine className="h-4 w-4 text-muted-foreground shrink-0" />
+                          : <Package className="h-4 w-4 text-primary shrink-0" />}
+                        {f.manual ? (
+                          <Input className="h-9 flex-1" placeholder="Descripción del ítem manual"
+                            value={f.descripcion}
+                            onChange={(e) => setFila(f._key, { descripcion: e.target.value })} />
+                        ) : (
+                          <span className="text-sm truncate flex-1">{f.descripcion}</span>
+                        )}
+                      </div>
+
+                      {/* cantidad / precio / subtotal */}
+                      <div className="flex items-end gap-2 sm:shrink-0">
+                        <label className="flex-1 sm:flex-none sm:w-24">
+                          <span className="block text-[10px] text-muted-foreground">Cantidad</span>
+                          <Input className="h-9 text-right" type="number" min="0" step="any"
+                            value={f.cantidad || ""}
+                            onChange={(e) => setFila(f._key, { cantidad: parseFloat(e.target.value) || 0 })} />
+                        </label>
+                        {verPrecios && (
+                          <label className="flex-1 sm:flex-none sm:w-28">
+                            <span className="block text-[10px] text-muted-foreground">Precio</span>
+                            <Input className="h-9 text-right" type="number" min="0" step="any"
+                              value={f.precio || ""}
+                              onChange={(e) => setFila(f._key, { precio: parseFloat(e.target.value) || 0 })} />
+                          </label>
+                        )}
+                        {verPrecios && (
+                          <div className="flex-1 sm:flex-none sm:w-28 text-right">
+                            <span className="block text-[10px] text-muted-foreground">Subtotal</span>
+                            <span className="block text-sm tabular-nums py-2 sm:py-0 truncate">
+                              {formatCurrency(sub, moneda)}
+                            </span>
+                          </div>
+                        )}
+                        <button type="button" onClick={() => quitarFila(f._key)}
+                          className="h-9 w-9 shrink-0 flex items-center justify-center text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Total */}
+          {verPrecios && filas.length > 0 && (
+            <div className="flex justify-end">
+              <div className="text-right">
+                <div className="text-xs text-muted-foreground">Total ({moneda})</div>
+                <div className="text-2xl font-bold">{formatCurrency(total, moneda)}</div>
+                {totalPesos != null && (
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    ≈ {formatCurrency(totalPesos, "ARS")} (TC {tcNum})
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label>Observaciones</Label>
-            <Textarea
-              rows={2}
-              placeholder="Detalles, condiciones especiales..."
-              value={observaciones}
-              onChange={(e) => setObservaciones(e.target.value)}
-            />
+            <Textarea rows={2} placeholder="Detalles, condiciones especiales..."
+              value={observaciones} onChange={(e) => setObservaciones(e.target.value)} />
           </div>
 
           <DialogFooter className="gap-2">

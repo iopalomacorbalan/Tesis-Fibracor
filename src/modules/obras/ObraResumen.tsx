@@ -253,6 +253,27 @@ export function ObraResumen({ obra, verPrecios, cantidadReportes, cantidadFotos,
       </div>
 
       {/* Alcance */}
+      {(obra.materiales_detalle || obra.mano_obra_detalle) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {obra.materiales_detalle && (
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs text-muted-foreground uppercase tracking-wider mb-1">🧰 Materiales a llevar</div>
+                <div className="text-sm whitespace-pre-wrap">{obra.materiales_detalle}</div>
+              </CardContent>
+            </Card>
+          )}
+          {obra.mano_obra_detalle && (
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs text-muted-foreground uppercase tracking-wider mb-1">🔧 Tareas / Mano de obra</div>
+                <div className="text-sm whitespace-pre-wrap">{obra.mano_obra_detalle}</div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
       {obra.alcance_tecnico && (
         <Card>
           <CardContent className="p-4">

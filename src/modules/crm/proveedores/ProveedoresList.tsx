@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   Plus, Search, Edit, Trash2, Mail, Phone, MapPin, FileText,
-  Truck, AlertCircle, Filter,
+  Truck, AlertCircle, Filter, FolderOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,9 @@ import {
 } from "@/components/ui/select";
 import { useProveedores, useEliminarProveedor } from "./useProveedores";
 import { ProveedorDialog } from "./ProveedorDialog";
+import { ProveedorFichaDialog } from "./ProveedorFichaDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import type { Proveedor } from "@/types/database";
 import { Paginacion, usePaginacion } from "@/components/ui/paginacion";
 
@@ -27,8 +29,9 @@ export function ProveedoresList() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [provEditar, setProvEditar] = useState<Proveedor | null>(null);
   const [provEliminar, setProvEliminar] = useState<Proveedor | null>(null);
+  const [provFicha, setProvFicha] = useState<Proveedor | null>(null);
 
-  const puedeEditar = profile && ["Direccion", "Operaciones", "Paniol", "Contabilidad"].includes(profile.area);
+  const puedeEditar = puedeEditarModulo(profile, "/crm", ["Direccion", "Operaciones", "Paniol", "Contabilidad"]);
 
   // Listado de rubros únicos
   const rubrosDisponibles = useMemo(() => {
@@ -145,6 +148,7 @@ export function ProveedoresList() {
               puedeEditar={!!puedeEditar}
               onEditar={(pr) => { setProvEditar(pr); setDialogOpen(true); }}
               onEliminar={(pr) => setProvEliminar(pr)}
+              onVerFicha={(pr) => setProvFicha(pr)}
             />
           ))}
         </div>
@@ -153,6 +157,11 @@ export function ProveedoresList() {
       )}
 
       <ProveedorDialog open={dialogOpen} onOpenChange={setDialogOpen} proveedor={provEditar} />
+      <ProveedorFichaDialog
+        open={!!provFicha}
+        onOpenChange={(o) => !o && setProvFicha(null)}
+        proveedor={provFicha}
+      />
       <ConfirmDialog
         open={!!provEliminar}
         onOpenChange={(o) => !o && setProvEliminar(null)}
@@ -168,12 +177,13 @@ export function ProveedoresList() {
 }
 
 function ProveedorCard({
-  proveedor, puedeEditar, onEditar, onEliminar,
+  proveedor, puedeEditar, onEditar, onEliminar, onVerFicha,
 }: {
   proveedor: Proveedor;
   puedeEditar: boolean;
   onEditar: (p: Proveedor) => void;
   onEliminar: (p: Proveedor) => void;
+  onVerFicha: (p: Proveedor) => void;
 }) {
   return (
     <Card className="hover:border-primary/40 transition-colors">
@@ -253,6 +263,16 @@ function ProveedorCard({
               )}
             </div>
           </div>
+        </div>
+        <div className="mt-3 pt-3 border-t">
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => onVerFicha(proveedor)}
+          >
+            <FolderOpen className="h-4 w-4 mr-1.5" /> Ver documentos
+          </Button>
         </div>
       </CardContent>
     </Card>

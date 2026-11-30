@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { Navigate } from "react-router-dom";
+import { puedeVerModulo, puedeEditarModulo } from "@/lib/permisos";
 import { formatDate, formatCurrency, cn } from "@/lib/utils";
 import { useObras } from "@/modules/obras/useObras";
 import {
@@ -41,7 +42,9 @@ export default function CajaChicaPage() {
 
   const pag = usePaginacion(gastos, `${desde}|${hasta}`);
 
-  const puedeAcceder = profile && ["Direccion", "Operaciones", "Contabilidad"].includes(profile.area);
+  const AREAS_CAJA = ["Direccion", "Operaciones", "Contabilidad"];
+  const puedeAcceder = puedeVerModulo(profile, "/caja-chica", AREAS_CAJA);
+  const puedeEditar = puedeEditarModulo(profile, "/caja-chica", AREAS_CAJA);
   if (profile && !puedeAcceder) return <Navigate to="/" replace />;
 
   const totales = useMemo(() => {
@@ -115,9 +118,11 @@ export default function CajaChicaPage() {
             Gastos administrativos y de obra. Los gastos de obra se reflejan en su centro de costos.
           </p>
         </div>
-        <Button onClick={() => setDialogOpen(true)}>
-          <Plus className="h-4 w-4 mr-1" /> Nuevo gasto
-        </Button>
+        {puedeEditar && (
+          <Button onClick={() => setDialogOpen(true)}>
+            <Plus className="h-4 w-4 mr-1" /> Nuevo gasto
+          </Button>
+        )}
       </div>
 
       {/* Saldo disponible destacado */}
@@ -130,9 +135,11 @@ export default function CajaChicaPage() {
             </div>
             {saldo < 0 && <div className="text-xs text-destructive mt-0.5">⚠️ La caja está en negativo</div>}
           </div>
-          <Button variant="outline" onClick={() => setMovDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-1" /> Ingreso / Ajuste
-          </Button>
+          {puedeEditar && (
+            <Button variant="outline" onClick={() => setMovDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-1" /> Ingreso / Ajuste
+            </Button>
+          )}
         </CardContent>
       </Card>
 
@@ -208,9 +215,11 @@ export default function CajaChicaPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="font-bold">{formatCurrency(g.monto)}</span>
-                  <Button variant="ghost" size="sm" onClick={() => handleEliminar(g)} disabled={eliminar.isPending}>
-                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                  </Button>
+                  {puedeEditar && (
+                    <Button variant="ghost" size="sm" onClick={() => handleEliminar(g)} disabled={eliminar.isPending}>
+                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

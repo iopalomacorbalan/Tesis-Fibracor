@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/dialog";
 import { useEntregarItem, useCambiarEstadoItem } from "./useSolicitudes";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { cn, formatDate } from "@/lib/utils";
 import type { SolicitudConRelaciones, EstadoItemSol } from "@/types/database";
 
@@ -33,7 +34,7 @@ export function SolicitudDetalle({ open, onOpenChange, solicitud }: Props) {
 
   if (!solicitud) return null;
 
-  const esPaniol = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const esPaniol = puedeEditarModulo(profile, "/solicitudes", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
 
   const handleEntregar = async (item: any) => {
     if (!item.item_id) {

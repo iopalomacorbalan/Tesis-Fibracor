@@ -19,6 +19,7 @@ import { AjusteDialog } from "./AjusteDialog";
 import { ReactivarDialog } from "./ReactivarDialog";
 import { HistorialDialog } from "./HistorialDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo, veTodo } from "@/lib/permisos";
 import { puedeVerPrecios as canViewPrices } from "@/lib/permissions";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { Inventario, CategoriaItem } from "@/types/database";
@@ -53,9 +54,9 @@ export default function StockPage() {
   const [accionReactivar, setAccionReactivar] = useState<"reactivar" | "dar_de_baja">("reactivar");
   const [itemHistorial, setItemHistorial] = useState<Inventario | null>(null);
 
-  const puedeEditar = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const puedeEditar = puedeEditarModulo(profile, "/stock", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
   const puedeVerPrecios = canViewPrices(profile?.area);
-  const esTecnico = profile?.area === "Tecnico";
+  const esTecnico = profile?.area === "Tecnico" && !veTodo(profile, "/stock");
 
   const filtered = useMemo(() => {
     return items.filter(i => {

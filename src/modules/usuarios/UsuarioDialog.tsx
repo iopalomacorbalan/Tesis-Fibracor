@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { normalizarTelefono } from "@/lib/whatsapp";
 import { MODULOS_CONFIGURABLES, accesoPorArea } from "@/components/layout/Sidebar";
+import { nivelPersonalizado } from "@/lib/permisos";
 import type { Usuario, UserArea, PermisosCustom } from "@/types/database";
 import { useCrearUsuario, useEditarUsuario, useCambiarPassword } from "./useGestionUsuarios";
 
@@ -33,12 +34,17 @@ interface Props {
   usuario?: Usuario | null; // si viene, es edición
 }
 
-/** Guarda solo lo que se aparta de lo que ya le corresponde por área. */
-function limpiarPermisos(p: PermisosCustom, area: string): PermisosCustom | null {
-  const out: PermisosCustom = {};
-  for (const [to, v] of Object.entries(p)) if (v !== accesoPorArea(to, area)) out[to] = v;
-  return Object.keys(out).length ? out : null;
+/** Solo se guardan las secciones que se ajustaron; si no hay ninguna, no se guarda nada. */
+function limpiarPermisos(p: PermisosCustom, _area: string): PermisosCustom | null {
+  return Object.keys(p).length ? p : null;
 }
+
+const NIVELES = [
+  { value: "area", label: "Según su área" },
+  { value: "ninguno", label: "Sin acceso" },
+  { value: "ver", label: "Solo ver" },
+  { value: "editar", label: "Ver y editar" },
+] as const;
 
 const VACIO = { nombre: "", email: "", telefono: "", area: "Tecnico" as UserArea, password: "" };
 
@@ -116,7 +122,7 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
   const areasDisponibles = esDireccion ? AREAS : AREAS.filter(a => a.value === "Tecnico");
 
   const grupos = [...new Set(MODULOS_CONFIGURABLES.map(m => m.group))];
-  const habilitadas = MODULOS_CONFIGURABLES.filter(m => permisos[m.to] ?? accesoPorArea(m.to, form.area)).length;
+  const habilitadas = MODULOS_CONFIGURABLES.filter(m => (nivelPersonalizado(permisos, m.to) ?? (accesoPorArea(m.to, form.area) ? "ver" : "ninguno")) !== "ninguno").length;
   const personalizados = Object.keys(limpiarPermisos(permisos, form.area) ?? {}).length;
 
   const campoNombre = (
@@ -227,7 +233,7 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           Parte de lo que le corresponde por su área ({AREAS.find(a => a.value === form.area)?.label}).
-          Tildá o destildá para darle o quitarle una sección a esta persona.
+          Para cada sección elegí si no la ve, solo la ve, o la ve y puede editar. En Liquidación de horas y Auditoría solo existe "Solo ver"; en Calendario, Mi Google Calendar y la configuración solo se puede quitar el acceso.
         </p>
         <div className="text-right shrink-0">
           <div className="text-sm font-medium">{habilitadas} de {MODULOS_CONFIGURABLES.length}</div>
@@ -238,27 +244,38 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
           )}
         </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {grupos.map(grupo => (
           <div key={grupo} className="rounded-md border border-border p-3 space-y-1">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground pb-1">{grupo}</div>
             {MODULOS_CONFIGURABLES.filter(m => m.group === grupo).map(m => {
               const porArea = accesoPorArea(m.to, form.area);
-              const activo = permisos[m.to] ?? porArea;
-              const cambiado = activo !== porArea;
+              const personalizado = nivelPersonalizado(permisos, m.to);
+              const valor = personalizado ?? "area";
               return (
-                <label key={m.to}
-                  className={cn(
-                    "flex items-center gap-2 rounded px-2 py-1.5 text-sm cursor-pointer hover:bg-accent",
-                    cambiado && "bg-warning/10",
-                  )}>
-                  <input
-                    type="checkbox" checked={activo} className="h-4 w-4 accent-primary shrink-0"
-                    onChange={(e) => setPermisos(p => ({ ...p, [m.to]: e.target.checked }))}
-                  />
-                  <span className="flex-1">{m.label}</span>
-                  {cambiado && <span className="text-[10px] text-warning">{activo ? "agregado" : "quitado"}</span>}
-                </label>
+                <div key={m.to}
+                  className={cn("flex items-center gap-2 rounded px-2 py-1.5 text-sm", personalizado && "bg-warning/10")}>
+                  <span className="flex-1 min-w-0">{m.label}</span>
+                  <select
+                    value={valor}
+                    aria-label={`Acceso a ${m.label}`}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setPermisos(p => {
+                        const { [m.to]: _quitar, ...resto } = p;
+                        if (v === "area") return resto;
+                        return { ...resto, [m.to]: v === "ninguno" ? false : (v as "ver" | "editar") };
+                      });
+                    }}
+                    className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                  >
+                    {NIVELES.filter(n => n.value === "area" || n.value === "ninguno" || (n.value === "ver" && m.niveles !== "no") || (n.value === "editar" && m.niveles === "ambos")).map(n => (
+                      <option key={n.value} value={n.value}>
+                        {n.value === "area" ? `Según su área (${porArea ? "sí" : "no"})` : n.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               );
             })}
           </div>

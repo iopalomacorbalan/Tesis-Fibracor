@@ -12,6 +12,7 @@ export const clienteSchema = z.object({
   direccion: requerido("Dirección requerida"),
   // Opcionales: texto libre que no todos los clientes tienen
   notas: z.string().nullable().optional().or(z.literal("")),
+  condicion_iva: z.enum(["Responsable Inscripto", "Consumidor Final", "Exento"]).nullable().optional(),
   recomendaciones: z.string().nullable().optional().or(z.literal("")),
   recomendaciones_prioridad: z.enum(["normal", "importante", "critico"]).nullable().optional(),
 });

@@ -3,7 +3,8 @@ export type UserArea =
   | "Direccion" | "Operaciones" | "Paniol"
   | "Comercial" | "Contabilidad" | "Tecnico";
 
-export type PermisosCustom = Record<string, boolean>;
+/** Permiso a medida por sección: false = sin acceso, "ver" = solo ver, "editar" = ver y editar (true = "ver", versión anterior). */
+export type PermisosCustom = Record<string, boolean | "ver" | "editar">;
 
 export type CategoriaItem =
   | "Material" | "Consumo" | "Herramienta" | "Reutilizable" | "Equipo especial";
@@ -34,7 +35,7 @@ export interface Usuario {
   rol: string | null;
   activo: boolean;
   ultimo_acceso: string | null;
-  /** Permisos puntuales por sección: { "/crm": true } habilita, { "/compras": false } oculta. null = solo por área. */
+  /** Permisos puntuales por sección: { "/crm": "ver", "/compras": false }. null = solo por área. */
   modulos_custom: PermisosCustom | null;
   permisos_custom: any | null;
   created_at: string;
@@ -53,6 +54,7 @@ export interface Cliente {
   notas: string | null;
   recomendaciones: string | null;
   recomendaciones_prioridad: "normal" | "importante" | "critico" | null;
+  condicion_iva: CondicionIva | null;   // condición de IVA por defecto del cliente
   activo: boolean;
   created_at: string;
   updated_at: string;
@@ -117,10 +119,24 @@ export interface Obra {
   maps_url: string | null;
   google_calendar_event_id: string | null;
   observaciones: string | null;
+  materiales_detalle: string | null;   // materiales a llevar (sin precios)
+  mano_obra_detalle: string | null;     // tareas de mano de obra / servicios
   created_at: string;
   updated_at: string;
   closed_at: string | null;
   created_by: string | null;
+}
+
+// ====== SERVICIOS (catálogo de mano de obra) ======
+export interface Servicio {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  unidad: string;
+  precio_sugerido: number;
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface ObraConRelaciones extends Obra {
@@ -315,6 +331,60 @@ export interface ReporteConRelaciones extends Reporte {
   tecnico?: Usuario | null;
   fotos?: ReporteFoto[];
   tecnicos_presentes?: Usuario[];
+}
+
+// ====== PRESUPUESTOS / COTIZACIONES ======
+export type EstadoPresupuesto = "Pendiente" | "Confirmado" | "Rechazado";
+export type CondicionIva = "Responsable Inscripto" | "Consumidor Final" | "Exento";
+/** Alícuotas de IVA admitidas por ítem. */
+export type IvaAlicuota = 0 | 10.5 | 21 | 27;
+export const IVA_ALICUOTAS: IvaAlicuota[] = [21, 10.5, 27, 0];
+
+export interface Presupuesto {
+  id: string;
+  presupuesto_id: string;            // PRES-001
+  cliente_id: string | null;
+  fecha: string;
+  validez_dias: number;
+  moneda: "ARS" | "USD";
+  margen_global: number;             // % por defecto
+  estado: EstadoPresupuesto;
+  mostrar_stock_pdf: boolean;
+  observaciones: string | null;
+  condicion_iva: CondicionIva;       // RI discrimina; CF/Exento muestran total final
+  tc_billete: number | null;         // TC BNA Billete Venta manual (USD→ARS)
+  obra_id: string | null;            // se llena al confirmar (Etapa 2)
+  remito_id: string | null;          // remito generado al confirmar (Etapa 2)
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PresupuestoItem {
+  id: string;
+  presupuesto_id: string;            // FK a presupuestos.id
+  item_id: string | null;            // FK a inventario (null = manual)
+  descripcion: string;
+  unidad: string;
+  cantidad: number;
+  costo_unitario: number;            // NETO (sin IVA), en la moneda del ítem (ver moneda_costo)
+  moneda_costo: "ARS" | "USD" | null; // moneda del costo; null = usa la del presupuesto
+  margen: number | null;             // % del ítem; null = usa margen_global
+  iva_alicuota: IvaAlicuota;         // % de IVA del ítem
+  orden: number;
+  comprar: boolean;                  // Etapa 2
+  cantidad_comprar: number | null;   // Etapa 2
+  remitido: boolean;                 // ya incluido en un remito
+  es_mano_obra: boolean;             // true = no remitible
+  created_at: string;
+  // relación opcional
+  item?: Inventario | null;
+}
+
+export interface PresupuestoConRelaciones extends Presupuesto {
+  cliente?: Cliente | null;
+  items?: PresupuestoItem[];
+  creador?: Usuario | null;
 }
 
 // Database type permisivo para Supabase

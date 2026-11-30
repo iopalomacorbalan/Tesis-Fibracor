@@ -30,10 +30,12 @@ export function useCompras() {
 type CompraInput = {
   proveedor_id: string | null;
   obra_id?: string | null;
+  presupuesto_id?: string | null;
   moneda?: "ARS" | "USD";
+  tc_billete?: number | null;
   observaciones?: string | null;
   items: Array<{
-    item_id: string;
+    item_id: string | null;
     descripcion: string;
     cantidad_solicitada: number;
     precio_unitario: number;
@@ -67,11 +69,13 @@ export function useCrearCompra() {
         .insert({
           proveedor_id: input.proveedor_id,
           obra_id: input.obra_id ?? null,
+          presupuesto_id: input.presupuesto_id ?? null,
           fecha_solicitud: new Date().toISOString().slice(0, 10),
           estado: "Solicitada",
           solicitado_por: userId ?? null,
           total_estimado: total,
           moneda: input.moneda ?? "ARS",
+          tc_billete: input.tc_billete ?? null,
           observaciones: input.observaciones ?? null,
         } as any)
         .select()
@@ -82,7 +86,7 @@ export function useCrearCompra() {
       if (input.items.length > 0) {
         const rows = input.items.map(it => ({
           compra_id: compraRow.id,
-          item_id: it.item_id,
+          item_id: it.item_id ?? null,
           descripcion: it.descripcion,
           cantidad_solicitada: it.cantidad_solicitada,
           cantidad_recibida: 0,

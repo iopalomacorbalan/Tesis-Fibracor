@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { useSolicitarDevolucionPersonal, useAceptarDevolucionPersonal } from "./useAsignacionesPersonales";
 
 interface Props {
@@ -31,7 +32,7 @@ export function DevolucionPersonalDialog({
   const aceptar = useAceptarDevolucionPersonal();
 
   // Si soy pañol/operaciones/dirección puedo aceptar directamente (sin pendiente)
-  const puedeAceptarDirecto = profile && ["Paniol", "Direccion", "Operaciones"].includes(profile.area);
+  const puedeAceptarDirecto = puedeEditarModulo(profile, "/asignaciones-personales", ["Paniol", "Direccion", "Operaciones"]);
 
   const handleSolicitar = async () => {
     if (cantidad <= 0 || cantidad > cantidadEnPoder) {

@@ -18,3 +18,4 @@ dist-ssr
 
 # Supabase CLI (archivos locales)
 supabase/.temp/
+tsconfig.tsbuildinfo

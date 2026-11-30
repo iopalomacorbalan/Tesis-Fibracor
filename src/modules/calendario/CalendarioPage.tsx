@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Calendar as CalendarIcon, RefreshCw, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { veTodo } from "@/lib/permisos";
 import { useObras } from "@/modules/obras/useObras";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
@@ -36,7 +37,7 @@ export function CalendarioPage() {
   // Permisos
   const area = profile?.area;
   const puedeEditar = area && ["Direccion", "Operaciones", "Paniol", "Comercial"].includes(area);
-  const esTecnico = area === "Tecnico";
+  const esTecnico = area === "Tecnico" && !veTodo(profile, "/obras");
   // La vista "Por técnico" muestra la carga de todo el equipo: solo para quienes ya ven lo general
   const veTecnicos = !!area && ["Direccion", "Operaciones", "Contabilidad"].includes(area);
 

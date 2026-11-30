@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Plus, Search, FileText, AlertCircle, Briefcase, User,
   FileDown, Edit, Trash2, Eye, ScrollText, QrCode,
@@ -16,6 +17,7 @@ import { RemitoDialog } from "./RemitoDialog";
 import { RemitoExportarDialog } from "./RemitoExportarDialog";
 import { RemitoQRDialog } from "./RemitoQRDialog";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { formatDate, cn } from "@/lib/utils";
 import type { RemitoConRelaciones } from "@/types/database";
 import { Paginacion, usePaginacion } from "@/components/ui/paginacion";
@@ -33,7 +35,25 @@ export default function RemitosPage() {
   const [remExportar, setRemExportar] = useState<RemitoConRelaciones | null>(null);
   const [remQR, setRemQR] = useState<RemitoConRelaciones | null>(null);
 
-  const puedeCrear = profile && ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"].includes(profile.area);
+  // Abrir un remito puntual si viene ?remito=<id>&accion=qr|ver (desde Pendientes)
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const id = params.get("remito");
+    if (id && remitos.length > 0) {
+      const found = remitos.find((r) => r.id === id);
+      if (found) {
+        const accion = params.get("accion");
+        if (accion === "qr") setRemQR(found);
+        else if (accion === "ver") setRemExportar(found);
+        else { setRemEditar(found); setDialogOpen(true); }
+      }
+      const next = new URLSearchParams(params);
+      next.delete("remito"); next.delete("accion");
+      setParams(next, { replace: true });
+    }
+  }, [params, remitos, setParams]);
+
+  const puedeCrear = puedeEditarModulo(profile, "/remitos", ["Direccion", "Operaciones", "Contabilidad", "Comercial", "Paniol"]);
   const puedeEditar = puedeCrear;
   const puedeEliminar = profile && ["Direccion", "Operaciones"].includes(profile.area);
 

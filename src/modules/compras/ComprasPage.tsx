@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Plus, Search, ShoppingCart, AlertCircle, Briefcase,
   CheckCircle, Clock, Package, X, FileDown, Eye,
@@ -19,6 +20,7 @@ import { ExportarOcDialog } from "./ExportarOcDialog";
 import { PendientesOcTab } from "./PendientesOcTab";
 import { useItemsPendientesOc } from "./useItemsPendientesOc";
 import { useAuth } from "@/lib/auth";
+import { puedeEditarModulo } from "@/lib/permisos";
 import { puedeVerPreciosEnOC } from "@/lib/permissions";
 import { cn, formatDate, formatCurrency } from "@/lib/utils";
 import type { CompraConRelaciones, EstadoCompra } from "@/types/database";
@@ -46,10 +48,23 @@ export default function ComprasPage() {
   const [verCompra, setVerCompra] = useState<CompraConRelaciones | null>(null);
   const [tab, setTab] = useState<"ocs" | "pendientes">("ocs");
 
+  // Abrir una OC puntual si viene ?oc=<id> (p. ej. desde Pendientes)
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const oc = params.get("oc");
+    if (oc && compras.length > 0) {
+      const found = compras.find((c) => c.id === oc);
+      if (found) setVerCompra(found);
+      const next = new URLSearchParams(params);
+      next.delete("oc");
+      setParams(next, { replace: true });
+    }
+  }, [params, compras, setParams]);
+
   const { data: pendientes = [] } = useItemsPendientesOc();
 
   const puedeAprobar = profile && ["Direccion", "Operaciones"].includes(profile.area);
-  const puedeRecibir = profile && ["Direccion", "Operaciones", "Contabilidad", "Paniol"].includes(profile.area);
+  const puedeRecibir = puedeEditarModulo(profile, "/compras", ["Direccion", "Operaciones", "Contabilidad", "Paniol"]);
   const verPrecios = puedeVerPreciosEnOC(profile?.area);
 
   const filtered = useMemo(() => {

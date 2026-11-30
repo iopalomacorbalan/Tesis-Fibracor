@@ -4,6 +4,7 @@ import { ExternalLink, Loader2, ShieldCheck, Search } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
+import { puedeVerModulo } from "@/lib/permisos";
 import { cn } from "@/lib/utils";
 import { useAuditoria, type RegistroAuditoria } from "./useAuditoria";
 import { etiqueta, esTecnico, formatear, ordenar } from "./formato";
@@ -116,7 +117,7 @@ export default function AuditoriaPage() {
 
   const pag = usePaginacion(visibles, `${tabla}|${accion}|${busqueda}`);
 
-  if (profile && profile.area !== "Direccion") return <Navigate to="/" replace />;
+  if (profile && !puedeVerModulo(profile, "/auditoria", ["Direccion"])) return <Navigate to="/" replace />;
 
   const selectCls = "h-9 rounded-md border border-input bg-background px-3 text-sm";
 
