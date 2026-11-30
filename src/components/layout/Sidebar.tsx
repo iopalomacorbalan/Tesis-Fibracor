@@ -192,7 +192,7 @@ export function Sidebar() {
                 aria-expanded={abierto}
                 aria-controls={idLista}
                 className={cn(
-                  "w-full flex items-center justify-between rounded-md px-3 py-2 text-[11px] font-semibold uppercase tracking-wider transition-colors hover:bg-accent",
+                  "w-full flex items-center justify-between rounded-md px-3 py-2 text-sm font-semibold transition-colors hover:bg-accent",
                   group === grupoActivo ? "text-primary" : "text-muted-foreground"
                 )}
               >
