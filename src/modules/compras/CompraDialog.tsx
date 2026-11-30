@@ -124,7 +124,7 @@ export function CompraDialog({ open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-5xl max-h-[92vh] overflow-y-auto overflow-x-hidden sm:p-6">
+      <DialogContent className="w-[calc(100vw-2rem)] sm:w-auto max-w-[min(60rem,calc(100vw-2rem))] max-h-[92vh] overflow-y-auto overflow-x-hidden sm:p-6">
         <DialogHeader>
           <DialogTitle>Nueva orden de compra</DialogTitle>
           <DialogDescription>Buscá productos arriba; se agregan a la lista de abajo.</DialogDescription>
