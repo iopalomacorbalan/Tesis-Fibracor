@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { useCrearItem, useEditarItem } from "./useInventario";
+import { useCrearItem, useEditarItem, useInventario } from "./useInventario";
 import { useProveedores } from "@/modules/crm/proveedores/useProveedores";
 import { useAuth } from "@/lib/auth";
 import { puedeVerPrecios as canViewPrices } from "@/lib/permissions";
@@ -32,6 +32,7 @@ const empty: ItemFormValues = {
   stock_minimo: 0,
   numero_serie: "",
   codigo_barras: "",
+  marca: "",
   sku: "",
   ficha_tecnica_url: "",
   proveedor_principal_id: null,
@@ -50,8 +51,16 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
   const isEdit = !!item;
   const { profile } = useAuth();
   const { data: proveedores = [] } = useProveedores();
+  const { data: inventario = [] } = useInventario(true);
   const crear = useCrearItem();
   const editar = useEditarItem();
+
+  // Marcas ya cargadas (para autocompletar y evitar duplicados tipo "Fujikura"/"FUJIKURA").
+  const marcasExistentes = useMemo(() => {
+    const set = new Set<string>();
+    for (const i of inventario) if (i.marca?.trim()) set.add(i.marca.trim());
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "es"));
+  }, [inventario]);
 
   const puedeVerPrecios = canViewPrices(profile?.area);
 
@@ -68,6 +77,7 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
         stock_minimo: item.stock_minimo,
         numero_serie: item.numero_serie ?? "",
         codigo_barras: item.codigo_barras ?? "",
+        marca: item.marca ?? "",
         sku: item.sku ?? "",
         ficha_tecnica_url: item.ficha_tecnica_url ?? "",
         proveedor_principal_id: item.proveedor_principal_id,
@@ -106,6 +116,7 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
             stock_minimo: aStock(parsed.data.stock_minimo) ?? 0,
             numero_serie: parsed.data.numero_serie || null,
             codigo_barras: parsed.data.codigo_barras?.trim() || null,
+            marca: parsed.data.marca?.trim() || null,
             sku: parsed.data.sku?.trim() || null,
             ficha_tecnica_url: parsed.data.ficha_tecnica_url?.trim() || null,
             proveedor_principal_id: parsed.data.proveedor_principal_id ?? null,
@@ -124,6 +135,7 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
           stock_minimo: aStock(parsed.data.stock_minimo),
           numero_serie: parsed.data.numero_serie || null,
           codigo_barras: parsed.data.codigo_barras?.trim() || null,
+          marca: parsed.data.marca?.trim() || null,
           sku: parsed.data.sku?.trim() || null,
           ficha_tecnica_url: parsed.data.ficha_tecnica_url?.trim() || null,
           proveedor_principal_id: parsed.data.proveedor_principal_id ?? null,
@@ -234,6 +246,25 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
+              <Label htmlFor="marca">Marca / fabricante</Label>
+              <Input
+                id="marca"
+                list="marcas-existentes"
+                placeholder="Ej: Fujikura, Panduit, Furukawa…"
+                value={form.marca ?? ""}
+                onChange={(e) => setForm(f => ({ ...f, marca: e.target.value }))}
+                className={errors["marca"] ? "border-destructive" : ""}
+                autoComplete="off"
+              />
+              <datalist id="marcas-existentes">
+                {marcasExistentes.map((m) => <option key={m} value={m} />)}
+              </datalist>
+              {errors["marca"]
+                ? <p className="text-sm text-destructive">{errors["marca"]}</p>
+                : <p className="text-[10px] text-muted-foreground">Sale en presupuestos y remitos. Se puede buscar por marca. Te sugiere las ya cargadas.</p>}
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="sku">Código alternativo / SKU</Label>
               <Input
                 id="sku"
@@ -247,7 +278,9 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
                 ? <p className="text-sm text-destructive">{errors["sku"]}</p>
                 : <p className="text-[10px] text-muted-foreground">Se puede buscar por este código y aparece en el presupuesto.</p>}
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="numero_serie">Número de serie</Label>
               <Input

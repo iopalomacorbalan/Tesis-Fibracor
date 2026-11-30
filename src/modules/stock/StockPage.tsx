@@ -72,6 +72,7 @@ export default function StockPage() {
         return (
           i.descripcion.toLowerCase().includes(s) ||
           i.item_id.toLowerCase().includes(s) ||
+          (i.marca?.toLowerCase().includes(s) ?? false) ||
           (i.sku?.toLowerCase().includes(s) ?? false) ||
           (i.numero_serie?.toLowerCase().includes(s) ?? false) ||
           (i.codigo_barras?.toLowerCase().includes(s) ?? false) ||
@@ -331,6 +332,11 @@ function ItemCard({
               <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-semibold border", CATEGORIA_COLORS[item.categoria])}>
                 {item.categoria}
               </span>
+              {item.marca && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-foreground/10 text-foreground border border-foreground/20">
+                  {item.marca}
+                </span>
+              )}
               {item.numero_serie && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-muted text-muted-foreground">
                   S/N: {item.numero_serie}

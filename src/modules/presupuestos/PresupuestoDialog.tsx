@@ -324,6 +324,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                   className="w-full text-left px-3 py-2 hover:bg-muted border-b last:border-0 flex items-center justify-between gap-2">
                   <span className="text-sm">
                     <span className="font-medium">{inv.descripcion}</span>
+                    {inv.marca && <span className="text-muted-foreground"> · {inv.marca}</span>}
                     <span className="text-muted-foreground"> · {inv.item_id}</span>
                     {inv.sku && <span className="text-muted-foreground"> · SKU {inv.sku}</span>}
                   </span>

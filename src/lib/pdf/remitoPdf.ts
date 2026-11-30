@@ -95,11 +95,13 @@ export async function generarPdfRemito(args: {
     },
     body: items.map((it, idx) => {
       const sku = (it as any).item?.sku as string | undefined;
+      const marca = (it as any).item?.marca as string | undefined;
       const desc = (it as any).item?.descripcion ?? it.descripcion_libre ?? "—";
+      const meta = [marca ? `Marca: ${marca}` : null, sku ? `SKU: ${sku}` : null].filter(Boolean).join("  ·  ");
       return [
         String(idx + 1),
         (it as any).item?.item_id ?? "—",
-        sku ? `${desc}\nSKU: ${sku}` : desc,
+        meta ? `${desc}\n${meta}` : desc,
         fmtNumber(it.cantidad, 2),
         (it as any).item?.unidad ?? it.unidad ?? "ud.",
         it.observaciones ?? "",

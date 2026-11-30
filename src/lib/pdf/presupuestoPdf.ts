@@ -87,9 +87,12 @@ export async function generarPdfPresupuesto(args: {
     const subNeto = subtotalItem(it, margenG, ctxMoneda);
     const ali = alicuotaItem(it);
     const sku = (it.item as any)?.sku as string | undefined;
+    const marca = (it.item as any)?.marca as string | undefined;
     const ficha = ((it.item as any)?.ficha_tecnica_url as string | undefined) || null;
     fichasPorFila[i] = ficha;
-    const descCell = sku ? `${it.descripcion}\nSKU: ${sku}` : it.descripcion;
+    // 1ª línea: descripción (es el link si hay ficha). 2ª línea: marca + SKU.
+    const meta = [marca ? `Marca: ${marca}` : null, sku ? `SKU: ${sku}` : null].filter(Boolean).join("  ·  ");
+    const descCell = meta ? `${it.descripcion}\n${meta}` : it.descripcion;
     const row: string[] = [
       String(i + 1), descCell, fmtNumber(it.cantidad), it.unidad ?? "ud.",
     ];

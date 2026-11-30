@@ -557,8 +557,8 @@ export function RemitoDialog({ open, onOpenChange, remito, obraIdFijo }: Props) 
                                 { value: "manual", label: "📝 Escribir descripción manual" },
                                 ...inventario.map(it => ({
                                   value: it.id,
-                                  label: it.sku ? `${it.descripcion} · SKU ${it.sku}` : it.descripcion,
-                                  searchText: `${it.item_id}${it.sku ? ` · SKU ${it.sku}` : ""}${it.numero_serie ? ` · S/N ${it.numero_serie}` : ""}`,
+                                  label: [it.descripcion, it.marca ? it.marca : null, it.sku ? `SKU ${it.sku}` : null].filter(Boolean).join(" · "),
+                                  searchText: `${it.item_id}${it.marca ? ` · ${it.marca}` : ""}${it.sku ? ` · SKU ${it.sku}` : ""}${it.numero_serie ? ` · S/N ${it.numero_serie}` : ""}`,
                                   hint: `${it.stock_disponible} disp.`,
                                 })),
                               ]}

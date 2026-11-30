@@ -89,6 +89,7 @@ export interface Inventario {
   stock_minimo: number;
   numero_serie: string | null;
   codigo_barras: string | null;
+  marca: string | null;                 // marca / fabricante (p. ej. Fujikura, Panduit)
   sku: string | null;                   // código alternativo / SKU (fabricante o proveedor)
   ficha_tecnica_url: string | null;     // link a la ficha técnica / página oficial
   proveedor_principal_id: string | null;

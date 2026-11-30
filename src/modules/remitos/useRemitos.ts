@@ -29,7 +29,7 @@ export function useRemitos(obraId?: string | null) {
           creador:usuarios!remitos_created_by_fkey(id, nombre),
           items:remito_items(
             *,
-            item:inventario(id, item_id, descripcion, unidad, categoria, sku),
+            item:inventario(id, item_id, descripcion, unidad, categoria, marca, sku),
             movimiento:movimientos(id, obra_id, remito_id, tipo)
           )
         `);
@@ -60,7 +60,7 @@ export function useRemito(id: string | undefined) {
           creador:usuarios!remitos_created_by_fkey(id, nombre),
           items:remito_items(
             *,
-            item:inventario(id, item_id, descripcion, unidad, categoria, sku),
+            item:inventario(id, item_id, descripcion, unidad, categoria, marca, sku),
             movimiento:movimientos(id, obra_id, remito_id, tipo)
           )
         `)

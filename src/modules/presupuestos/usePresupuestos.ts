@@ -43,7 +43,7 @@ export function usePresupuesto(id: string | null) {
           creador:usuarios!presupuestos_created_by_fkey(id, nombre),
           items:presupuesto_items(
             *,
-            item:inventario(id, item_id, descripcion, unidad, stock_disponible, precio_costo, proveedor_principal_id, sku, ficha_tecnica_url)
+            item:inventario(id, item_id, descripcion, unidad, stock_disponible, precio_costo, proveedor_principal_id, marca, sku, ficha_tecnica_url)
           )
         `)
         .eq("id", id)
@@ -209,9 +209,9 @@ export function useBuscarInventario(busqueda: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("inventario")
-        .select("id, item_id, descripcion, unidad, stock_disponible, precio_costo, sku, ficha_tecnica_url")
+        .select("id, item_id, descripcion, unidad, stock_disponible, precio_costo, marca, sku, ficha_tecnica_url")
         .eq("activo", true)
-        .or(`descripcion.ilike.%${busqueda}%,item_id.ilike.%${busqueda}%,codigo_barras.ilike.%${busqueda}%,sku.ilike.%${busqueda}%`)
+        .or(`descripcion.ilike.%${busqueda}%,item_id.ilike.%${busqueda}%,codigo_barras.ilike.%${busqueda}%,sku.ilike.%${busqueda}%,marca.ilike.%${busqueda}%`)
         .order("descripcion")
         .limit(20);
       if (error) throw error;

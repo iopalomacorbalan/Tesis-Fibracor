@@ -62,6 +62,7 @@ type ItemInput = {
   stock_minimo?: number;
   numero_serie?: string | null;
   codigo_barras?: string | null;
+  marca?: string | null;
   sku?: string | null;
   ficha_tecnica_url?: string | null;
   proveedor_principal_id?: string | null;
@@ -102,6 +103,7 @@ export function useCrearItem() {
           stock_minimo: input.stock_minimo ?? 0,
           numero_serie: input.numero_serie ?? null,
           codigo_barras: input.codigo_barras ?? null,
+          marca: input.marca ?? null,
           sku: input.sku ?? null,
           ficha_tecnica_url: input.ficha_tecnica_url ?? null,
           proveedor_principal_id: input.proveedor_principal_id ?? null,
