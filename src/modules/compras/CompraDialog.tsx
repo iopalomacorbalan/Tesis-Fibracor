@@ -124,13 +124,13 @@ export function CompraDialog({ open, onOpenChange }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden">
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-5xl max-h-[92vh] overflow-y-auto overflow-x-hidden sm:p-6">
         <DialogHeader>
           <DialogTitle>Nueva orden de compra</DialogTitle>
           <DialogDescription>Buscá productos arriba; se agregan a la lista de abajo.</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Proveedor *</Label>
@@ -197,11 +197,11 @@ export function CompraDialog({ open, onOpenChange }: Props) {
                 Todavía no agregaste ítems. Buscalos arriba o cargá uno manual.
               </p>
             ) : (
-              <div className="border rounded-md divide-y max-h-[42vh] overflow-y-auto">
+              <div className="border rounded-md divide-y max-h-[46vh] sm:max-h-[50vh] overflow-y-auto">
                 {filas.map((f) => {
                   const sub = f.cantidad * f.precio;
                   return (
-                    <div key={f._key} className="p-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <div key={f._key} className="p-2.5 sm:p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                       {/* descripción */}
                       <div className="min-w-0 flex-1 flex items-center gap-2">
                         {f.manual
@@ -218,14 +218,14 @@ export function CompraDialog({ open, onOpenChange }: Props) {
 
                       {/* cantidad / precio / subtotal */}
                       <div className="flex items-end gap-2 sm:shrink-0">
-                        <label className="flex-1 sm:flex-none sm:w-20">
+                        <label className="flex-1 sm:flex-none sm:w-24">
                           <span className="block text-[10px] text-muted-foreground">Cantidad</span>
                           <Input className="h-9 text-right" type="number" min="0" step="any"
                             value={f.cantidad || ""}
                             onChange={(e) => setFila(f._key, { cantidad: parseFloat(e.target.value) || 0 })} />
                         </label>
                         {verPrecios && (
-                          <label className="flex-1 sm:flex-none sm:w-24">
+                          <label className="flex-1 sm:flex-none sm:w-28">
                             <span className="block text-[10px] text-muted-foreground">Precio</span>
                             <Input className="h-9 text-right" type="number" min="0" step="any"
                               value={f.precio || ""}
@@ -233,7 +233,7 @@ export function CompraDialog({ open, onOpenChange }: Props) {
                           </label>
                         )}
                         {verPrecios && (
-                          <div className="flex-1 sm:flex-none sm:w-24 text-right">
+                          <div className="flex-1 sm:flex-none sm:w-28 text-right">
                             <span className="block text-[10px] text-muted-foreground">Subtotal</span>
                             <span className="block text-sm tabular-nums py-2 sm:py-0 truncate">
                               {formatCurrency(sub, moneda)}
