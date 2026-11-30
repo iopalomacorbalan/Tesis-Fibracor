@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -256,21 +257,73 @@ function PresupuestoCard({
   );
 }
 
-/** Carga el detalle completo y dispara la descarga del PDF. */
+/** Diálogo de opciones del PDF y descarga. */
 function GenerarPdf({ id, onDone }: { id: string; onDone: () => void }) {
   const { data } = usePresupuesto(id);
-  useMemo(() => {
+  const [equivalencia, setEquivalencia] = useState(false);
+  const [bancos, setBancos] = useState(true);
+  const [mostrarStock, setMostrarStock] = useState<boolean | null>(null);
+  const [generando, setGenerando] = useState(false);
+
+  // default de stock = el guardado en el presupuesto
+  const stockVal = mostrarStock ?? data?.mostrar_stock_pdf ?? false;
+  const tc = data?.tc_billete ?? null;
+
+  const descargar = async () => {
     if (!data) return;
-    (async () => {
-      try {
-        const doc = await generarPdfPresupuesto({ presupuesto: data });
-        doc.save(`${data.presupuesto_id}.pdf`);
-      } catch (e: any) {
-        toast.error("Error generando PDF: " + e.message);
-      } finally {
-        onDone();
-      }
-    })();
-  }, [data]);
-  return null;
+    setGenerando(true);
+    try {
+      const doc = await generarPdfPresupuesto({
+        presupuesto: data,
+        options: { mostrarStock: stockVal, incluirEquivalencia: equivalencia, incluirBancos: bancos },
+      });
+      doc.save(`${data.presupuesto_id}.pdf`);
+      onDone();
+    } catch (e: any) {
+      toast.error("Error generando PDF: " + e.message);
+      setGenerando(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onDone()}>
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-md">
+        <h2 className="text-lg font-bold mb-1">PDF de {data?.presupuesto_id ?? "presupuesto"}</h2>
+        <p className="text-sm text-muted-foreground mb-3">Elegí qué incluir antes de descargar.</p>
+        {!data ? (
+          <div className="py-6 flex justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div>
+        ) : (
+          <div className="space-y-2.5">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={stockVal}
+                onChange={(e) => setMostrarStock(e.target.checked)} />
+              Mostrar stock de cada ítem
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={bancos}
+                onChange={(e) => setBancos(e.target.checked)} />
+              Incluir datos para transferencia (Santander + Macro)
+            </label>
+            <label className={`flex items-center gap-2 text-sm ${!tc ? "opacity-50" : ""}`}>
+              <input type="checkbox" checked={equivalencia} disabled={!tc}
+                onChange={(e) => setEquivalencia(e.target.checked)} />
+              Mostrar equivalencia en {data.moneda === "USD" ? "pesos" : "dólares"} (con el TC)
+            </label>
+            {!tc && (
+              <p className="text-[11px] text-muted-foreground pl-6">
+                Cargá un TC en el presupuesto para poder incluir la equivalencia.
+              </p>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button variant="outline" onClick={onDone} disabled={generando}>Cancelar</Button>
+              <Button onClick={descargar} disabled={generando}>
+                {generando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                <FileDown className="h-4 w-4 mr-1" /> Descargar PDF
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }

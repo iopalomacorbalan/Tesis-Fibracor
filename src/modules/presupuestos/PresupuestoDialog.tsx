@@ -218,16 +218,16 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
               </SelectContent>
             </Select>
           </div>
-          {moneda === "USD" && (
-            <div>
-              <Label>TC BNA Billete Venta *</Label>
-              <Input type="number" value={tcBillete} placeholder="Ej: 1050"
-                onChange={(e) => setTcBillete(e.target.value)} />
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Se usa para convertir a pesos. Cargalo a mano.
-              </p>
-            </div>
-          )}
+          <div>
+            <Label>TC BNA Billete Venta {moneda === "USD" ? "*" : "(opcional)"}</Label>
+            <Input type="number" value={tcBillete} placeholder="Ej: 1050"
+              onChange={(e) => setTcBillete(e.target.value)} />
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              {moneda === "USD"
+                ? "Obligatorio: convierte el total a pesos."
+                : "Opcional: muestra el equivalente en dólares."}
+            </p>
+          </div>
           {verMargen && (
             <div>
               <Label>Margen global (%)</Label>
@@ -399,6 +399,18 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                 Ganancia: {formatCurrency(totales.gananciaTotal, moneda)} ({totales.margenPromedio.toFixed(0)}%)
               </span>
             )}
+            {/* Equivalencia en vivo con el TC */}
+            {(() => {
+              const tcN = tcBillete.trim() === "" ? null : Number(tcBillete);
+              if (!tcN || tcN <= 0) return null;
+              const otra = moneda === "USD" ? "ARS" : "USD";
+              const equiv = moneda === "USD" ? totales.totalConIva * tcN : totales.totalConIva / tcN;
+              return (
+                <div className="text-xs text-primary mt-1">
+                  ≈ {formatCurrency(equiv, otra as "ARS" | "USD")} <span className="text-muted-foreground">(al TC {tcN})</span>
+                </div>
+              );
+            })()}
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
