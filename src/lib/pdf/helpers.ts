@@ -14,13 +14,33 @@ export const PDF_COLORS = {
 
 export const COMPANY = {
   name: "FIBRACOR",
+  razonSocial: "FIBRACOR SAS",
   tagline: "Soluciones en redes de datos y fibra óptica",
-  // Datos editables más adelante (CUIT, dirección, etc.)
-  cuit: "",
+  cuit: "30-71647301-1",
   direccion: "",
   email: "info@fibracor.com",
   telefono: "",
 };
+
+// Cuentas bancarias para transferencias (se muestran en el PDF de presupuesto).
+export const BANCOS = [
+  {
+    banco: "Banco Santander",
+    tipo: "Cuenta Corriente en Pesos",
+    cuenta: "205-008837/8",
+    cbu: "0720205820000000883786",
+    alias: "fibracor.santander",
+    titular: "FIBRACOR SAS",
+  },
+  {
+    banco: "Banco Macro",
+    tipo: "Cuenta Corriente",
+    cuenta: "338109424164585",
+    cbu: "2850381130094241645851",
+    alias: "FIBRACOR.MACRO",
+    titular: "FIBRACOR SAS",
+  },
+] as const;
 
 export const PAGE = {
   width: 210,    // A4 mm
