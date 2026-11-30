@@ -8,14 +8,16 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { BuscadorProductos } from "@/components/ui/buscador-productos";
 import { Trash2, Search, Loader2, Package, PenLine } from "lucide-react";
 import { toast } from "sonner";
 import { useClientes } from "@/modules/crm/clientes/useClientes";
+import { useServicios } from "@/modules/servicios/useServicios";
 import { useAuth } from "@/lib/auth";
 import {
   usePresupuesto, useGuardarPresupuesto, useBuscarInventario, type ItemInput,
 } from "./usePresupuestos";
-import { precioUnitario, subtotalItem, calcularTotales } from "./calculos";
+import { precioUnitario, subtotalItem, calcularTotales, type CtxMoneda } from "./calculos";
 import { formatCurrency } from "@/lib/utils";
 import type { CondicionIva, IvaAlicuota } from "@/types/database";
 import { IVA_ALICUOTAS } from "@/types/database";
@@ -41,6 +43,7 @@ interface FilaItem extends ItemInput {
 export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteIdInicial }: Props) {
   const { profile } = useAuth();
   const { data: clientes = [] } = useClientes();
+  const { data: servicios = [] } = useServicios();
   const { data: existente } = usePresupuesto(open ? presupuestoId ?? null : null);
   const guardar = useGuardarPresupuesto();
 
@@ -78,6 +81,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
         _key: it.id, _esManual: !it.item_id, _stock: it.item?.stock_disponible ?? null,
         item_id: it.item_id, descripcion: it.descripcion, unidad: it.unidad,
         cantidad: it.cantidad, costo_unitario: it.costo_unitario, margen: it.margen,
+        moneda_costo: it.moneda_costo ?? null,
         iva_alicuota: it.iva_alicuota ?? 21,
         orden: it.orden, comprar: it.comprar, cantidad_comprar: it.cantidad_comprar,
         remitido: it.remitido ?? false, es_mano_obra: it.es_mano_obra ?? false,
@@ -100,9 +104,19 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
     if (c?.condicion_iva) setCondicionIva(c.condicion_iva);
   }, [clienteId, clientes, existente]);
 
+  // TC numérico (o null) para convertir ítems en otra moneda.
+  const tcNum = useMemo(
+    () => (tcBillete.trim() === "" ? null : Number(tcBillete) || null),
+    [tcBillete],
+  );
+  const ctxMoneda = useMemo<CtxMoneda>(
+    () => ({ monedaPres: moneda, tc: tcNum }),
+    [moneda, tcNum],
+  );
+
   const totales = useMemo(
-    () => calcularTotales({ margen_global: margenGlobal }, items),
-    [items, margenGlobal],
+    () => calcularTotales({ margen_global: margenGlobal, moneda, tc_billete: tcNum }, items),
+    [items, margenGlobal, moneda, tcNum],
   );
 
   const esRI = condicionIva === "Responsable Inscripto";
@@ -113,6 +127,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
       _key: crypto.randomUUID(), _esManual: false, _stock: inv.stock_disponible,
       item_id: inv.id, descripcion: inv.descripcion, unidad: inv.unidad ?? "ud.",
       cantidad: 1, costo_unitario: inv.precio_costo ?? 0, margen: null,
+      moneda_costo: moneda,
       iva_alicuota: 21,
       orden: prev.length, comprar: false, cantidad_comprar: null,
       remitido: false, es_mano_obra: false,
@@ -125,9 +140,25 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
       _key: crypto.randomUUID(), _esManual: true, _stock: null,
       item_id: null, descripcion: "", unidad: "ud.",
       cantidad: 1, costo_unitario: 0, margen: null,
+      moneda_costo: moneda,
       iva_alicuota: 21,
       orden: prev.length, comprar: false, cantidad_comprar: null,
       remitido: false, es_mano_obra: false,
+    }]);
+  };
+
+  // Agregar un servicio del catálogo como ítem de mano de obra.
+  const agregarServicio = (servicioId: string) => {
+    const s = servicios.find((x) => x.id === servicioId);
+    if (!s) return;
+    setItems((prev) => [...prev, {
+      _key: crypto.randomUUID(), _esManual: true, _stock: null,
+      item_id: null, descripcion: s.nombre, unidad: s.unidad ?? "ud.",
+      cantidad: 1, costo_unitario: s.precio_sugerido ?? 0, margen: null,
+      moneda_costo: moneda,
+      iva_alicuota: 21,
+      orden: prev.length, comprar: false, cantidad_comprar: null,
+      remitido: false, es_mano_obra: true,
     }]);
   };
 
@@ -176,6 +207,16 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
         : c.condicion_iva === "Exento" ? "Exento" : undefined,
     })),
     [clientes],
+  );
+
+  const servicioOptions = useMemo(
+    () => servicios.map((s) => ({
+      value: s.id,
+      label: s.nombre,
+      searchText: s.descripcion ?? undefined,
+      hint: s.precio_sugerido ? formatCurrency(s.precio_sugerido, "ARS") : undefined,
+    })),
+    [servicios],
   );
 
   return (
@@ -259,6 +300,19 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
               <PenLine className="h-4 w-4 mr-1" /> Ítem manual
             </Button>
           </div>
+
+          {/* Servicios / mano de obra — buscador (escala mejor con muchos ítems) */}
+          {servicios.length > 0 && (
+            <div className="mb-2">
+              <span className="text-xs text-muted-foreground">Mano de obra / servicios:</span>
+              <BuscadorProductos
+                options={servicioOptions}
+                onSelect={agregarServicio}
+                placeholder="Buscar servicio (fusión, certificación…)…"
+              />
+            </div>
+          )}
+
           {busqueda.trim().length >= 2 && (
             <div className="max-h-40 overflow-y-auto border rounded">
               {isFetching ? (
@@ -289,8 +343,8 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
         ) : (
           <div className="space-y-2 mb-4">
             {items.map((it) => {
-              const pu = precioUnitario(it, margenGlobal);
-              const sub = subtotalItem(it, margenGlobal);
+              const pu = precioUnitario(it, margenGlobal, ctxMoneda);
+              const sub = subtotalItem(it, margenGlobal, ctxMoneda);
               return (
                 <div key={it._key} className="border rounded-lg p-3 space-y-2">
                   <div className="flex items-start gap-2">
@@ -305,7 +359,7 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pl-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 pl-6">
                     <div>
                       <Label className="text-xs">Cantidad</Label>
                       <Input type="number" value={it.cantidad}
@@ -318,9 +372,24 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                     </div>
                     {verMargen && (
                       <div>
-                        <Label className="text-xs">Costo neto ({moneda})</Label>
+                        <Label className="text-xs">Costo neto</Label>
                         <Input type="number" value={it.costo_unitario}
                           onChange={(e) => actualizar(it._key, "costo_unitario", Number(e.target.value) || 0)} />
+                      </div>
+                    )}
+                    {verMargen && (
+                      <div>
+                        <Label className="text-xs">Moneda costo</Label>
+                        <Select
+                          value={it.moneda_costo ?? moneda}
+                          onValueChange={(v) => actualizar(it._key, "moneda_costo", v as "ARS" | "USD")}
+                        >
+                          <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ARS">ARS</SelectItem>
+                            <SelectItem value="USD">USD</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     )}
                     {verMargen && (
@@ -354,8 +423,14 @@ export function PresupuestoDialog({ open, onOpenChange, presupuestoId, clienteId
                     </div>
                   </div>
                   <div className="pl-6 flex items-center justify-between gap-3 flex-wrap">
-                    <div className="text-xs text-muted-foreground flex gap-4">
+                    <div className="text-xs text-muted-foreground flex gap-4 flex-wrap">
                       <span>P. unit.: {formatCurrency(pu, moneda)}</span>
+                      {verMargen && (it.moneda_costo ?? moneda) !== moneda && (
+                        <span className="text-amber-600 dark:text-amber-500">
+                          Costo en {it.moneda_costo}
+                          {tcNum ? ` · convertido al TC ${tcNum}` : " · falta TC para convertir"}
+                        </span>
+                      )}
                       {it._stock != null && <span>Stock: {it._stock}</span>}
                     </div>
                     <label className="flex items-center gap-1.5 text-xs">

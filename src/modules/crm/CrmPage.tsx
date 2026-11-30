@@ -7,11 +7,15 @@ import { ProveedoresList } from "./proveedores/ProveedoresList";
 import { PresupuestosPage } from "@/modules/presupuestos/PresupuestosPage";
 import { PendientesPage } from "@/modules/pendientes/PendientesPage";
 import { usePendientes } from "@/modules/pendientes/usePendientes";
+import { ServiciosPage } from "@/modules/servicios/ServiciosPage";
+import { useAuth } from "@/lib/auth";
 
 export default function CrmPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "clientes";
   const { data: pend } = usePendientes();
+  const { profile } = useAuth();
+  const verServicios = profile && ["Direccion", "Comercial", "Contabilidad"].includes(profile.area);
 
   // contador visible para el badge (según lo que el área ve se afina en la página;
   // acá mostramos el total general como aviso)
@@ -47,6 +51,7 @@ export default function CrmPage() {
           <TabsTrigger value="pendientes">
             ⏳ Pendientes{totalPend > 0 ? ` (${totalPend})` : ""}
           </TabsTrigger>
+          {verServicios && <TabsTrigger value="servicios">🔧 Servicios</TabsTrigger>}
         </TabsList></div>
 
         <TabsContent value="clientes">
@@ -64,6 +69,12 @@ export default function CrmPage() {
         <TabsContent value="pendientes">
           <PendientesPage />
         </TabsContent>
+
+        {verServicios && (
+          <TabsContent value="servicios">
+            <ServiciosPage />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

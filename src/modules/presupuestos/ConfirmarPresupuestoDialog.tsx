@@ -150,20 +150,35 @@ export function ConfirmarPresupuestoDialog({ open, onOpenChange, presupuestoId }
       // 1) marcar confirmado
       await cambiarEstado.mutateAsync({ id: p.id, estado: "Confirmado" });
 
-      // 2) crear obra (opcional)
+      // 2) crear obra (opcional), separando materiales y mano de obra
       if (genObra) {
-        const lineas = items.map((it) =>
-          `• ${it.cantidad} ${it.unidad ?? "ud."} — ${it.descripcion}${it.es_mano_obra ? " (mano de obra)" : ""}`
-        );
+        const fmtLinea = (it: any) =>
+          `• ${it.cantidad} ${it.unidad ?? "ud."} — ${it.descripcion}`;
+        const materiales = items.filter((it) => !it.es_mano_obra).map(fmtLinea);
+        const manoObra = items.filter((it) => it.es_mano_obra).map(fmtLinea);
+
+        const materialesDetalle = materiales.length
+          ? materiales.join("\n")
+          : "(sin materiales en el presupuesto)";
+        const manoObraDetalle = manoObra.length
+          ? manoObra.join("\n")
+          : "(sin tareas de mano de obra cargadas)";
+
+        // alcance_tecnico: resumen legible (compat con lo anterior)
         const alcance = [
-          `Generada desde el presupuesto ${p.presupuesto_id}.`, "", "Ítems:", ...lineas,
+          `Generada desde el presupuesto ${p.presupuesto_id}.`,
+          "", "MATERIALES:", materialesDetalle,
+          "", "MANO DE OBRA / TAREAS:", manoObraDetalle,
         ].join("\n");
+
         const montoBase = totales?.totalConIva ?? 0;
         const monto = moneda === "USD" && p.tc_billete ? montoBase * p.tc_billete : montoBase;
         const obra = await crearObra.mutateAsync({
           cliente_id: p.cliente_id,
           nombre_obra: nombreObra.trim() || `Obra ${p.presupuesto_id}`,
           alcance_tecnico: alcance,
+          materiales_detalle: materialesDetalle,
+          mano_obra_detalle: manoObraDetalle,
           presupuesto: monto,
           observaciones: `Creada automáticamente desde ${p.presupuesto_id}.`,
         });

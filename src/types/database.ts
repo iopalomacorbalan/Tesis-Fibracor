@@ -119,10 +119,24 @@ export interface Obra {
   maps_url: string | null;
   google_calendar_event_id: string | null;
   observaciones: string | null;
+  materiales_detalle: string | null;   // materiales a llevar (sin precios)
+  mano_obra_detalle: string | null;     // tareas de mano de obra / servicios
   created_at: string;
   updated_at: string;
   closed_at: string | null;
   created_by: string | null;
+}
+
+// ====== SERVICIOS (catálogo de mano de obra) ======
+export interface Servicio {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  unidad: string;
+  precio_sugerido: number;
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface ObraConRelaciones extends Obra {
@@ -353,7 +367,8 @@ export interface PresupuestoItem {
   descripcion: string;
   unidad: string;
   cantidad: number;
-  costo_unitario: number;            // en la moneda del presupuesto, NETO (sin IVA)
+  costo_unitario: number;            // NETO (sin IVA), en la moneda del ítem (ver moneda_costo)
+  moneda_costo: "ARS" | "USD" | null; // moneda del costo; null = usa la del presupuesto
   margen: number | null;             // % del ítem; null = usa margen_global
   iva_alicuota: IvaAlicuota;         // % de IVA del ítem
   orden: number;

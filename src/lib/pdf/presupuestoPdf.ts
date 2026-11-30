@@ -79,9 +79,10 @@ export async function generarPdfPresupuesto(args: {
   if (esRI) head.push("P. Unit.", "IVA", "Subtotal");
   else head.push("P. Unit.", "Subtotal");
 
+  const ctxMoneda = { monedaPres: moneda, tc: tc };
   const body = items.map((it, i) => {
-    const puNeto = precioUnitario(it, margenG);
-    const subNeto = subtotalItem(it, margenG);
+    const puNeto = precioUnitario(it, margenG, ctxMoneda);
+    const subNeto = subtotalItem(it, margenG, ctxMoneda);
     const ali = alicuotaItem(it);
     const row: string[] = [
       String(i + 1), it.descripcion, fmtNumber(it.cantidad), it.unidad ?? "ud.",

@@ -41,6 +41,8 @@ export function ObraDialog({ open, onOpenChange, obra }: Props) {
     nombre_obra: "",
     sitio: "",
     alcance_tecnico: "",
+    materiales_detalle: "",
+    mano_obra_detalle: "",
     maps_url: "",
     fecha_inicio_est: "",
     fecha_fin_est: "",
@@ -60,6 +62,8 @@ export function ObraDialog({ open, onOpenChange, obra }: Props) {
         nombre_obra: obra.nombre_obra ?? "",
         sitio: obra.sitio ?? "",
         alcance_tecnico: obra.alcance_tecnico ?? "",
+        materiales_detalle: obra.materiales_detalle ?? "",
+        mano_obra_detalle: obra.mano_obra_detalle ?? "",
         maps_url: obra.maps_url ?? "",
         fecha_inicio_est: obra.fecha_inicio_est ?? "",
         fecha_fin_est: obra.fecha_fin_est ?? "",
@@ -74,6 +78,8 @@ export function ObraDialog({ open, onOpenChange, obra }: Props) {
         nombre_obra: "",
         sitio: "",
         alcance_tecnico: "",
+        materiales_detalle: "",
+        mano_obra_detalle: "",
         maps_url: "",
         fecha_inicio_est: "",
         fecha_fin_est: "",
@@ -127,6 +133,8 @@ export function ObraDialog({ open, onOpenChange, obra }: Props) {
             nombre_obra: parsed.data.nombre_obra,
             sitio: parsed.data.sitio ?? null,
             alcance_tecnico: parsed.data.alcance_tecnico ?? null,
+            materiales_detalle: parsed.data.materiales_detalle ?? null,
+            mano_obra_detalle: parsed.data.mano_obra_detalle ?? null,
             maps_url: parsed.data.maps_url?.trim() || null,
             fecha_inicio_est: parsed.data.fecha_inicio_est || null,
             fecha_fin_est: parsed.data.fecha_fin_est || null,
@@ -143,6 +151,8 @@ export function ObraDialog({ open, onOpenChange, obra }: Props) {
           nombre_obra: parsed.data.nombre_obra,
           sitio: parsed.data.sitio,
           alcance_tecnico: parsed.data.alcance_tecnico,
+          materiales_detalle: parsed.data.materiales_detalle,
+          mano_obra_detalle: parsed.data.mano_obra_detalle,
           maps_url: parsed.data.maps_url?.trim() || null,
           fecha_inicio_est: parsed.data.fecha_inicio_est || null,
           fecha_fin_est: parsed.data.fecha_fin_est || null,
@@ -259,9 +269,33 @@ export function ObraDialog({ open, onOpenChange, obra }: Props) {
             )}
           </div>
 
+          {/* Materiales a llevar (lo ve el técnico) */}
+          <div className="space-y-2">
+            <Label htmlFor="materiales">🧰 Materiales a llevar</Label>
+            <Textarea
+              id="materiales"
+              rows={3}
+              value={form.materiales_detalle ?? ""}
+              onChange={(e) => setForm(f => ({ ...f, materiales_detalle: e.target.value }))}
+              placeholder="Lista de materiales para la obra (uno por línea)…"
+            />
+          </div>
+
+          {/* Tareas de mano de obra (lo ve el técnico) */}
+          <div className="space-y-2">
+            <Label htmlFor="manoobra">🔧 Tareas / Mano de obra</Label>
+            <Textarea
+              id="manoobra"
+              rows={3}
+              value={form.mano_obra_detalle ?? ""}
+              onChange={(e) => setForm(f => ({ ...f, mano_obra_detalle: e.target.value }))}
+              placeholder="Tareas a realizar (fusión, certificación, instalación)…"
+            />
+          </div>
+
           {/* Alcance */}
           <div className="space-y-2">
-            <Label htmlFor="alcance">Alcance técnico</Label>
+            <Label htmlFor="alcance">Alcance técnico (resumen)</Label>
             <Textarea
               id="alcance"
               rows={3}

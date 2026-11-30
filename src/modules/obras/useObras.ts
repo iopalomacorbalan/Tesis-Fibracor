@@ -66,6 +66,8 @@ type CrearObraInput = {
   nombre_obra: string;
   sitio?: string | null;
   alcance_tecnico?: string | null;
+  materiales_detalle?: string | null;
+  mano_obra_detalle?: string | null;
   maps_url?: string | null;
   fecha_inicio_est?: string | null;
   fecha_fin_est?: string | null;
@@ -113,6 +115,8 @@ export function useCrearObra() {
           nombre_obra: input.nombre_obra,
           sitio: input.sitio ?? null,
           alcance_tecnico: input.alcance_tecnico ?? null,
+          materiales_detalle: input.materiales_detalle ?? null,
+          mano_obra_detalle: input.mano_obra_detalle ?? null,
           maps_url: input.maps_url ?? null,
           fecha_inicio_est: input.fecha_inicio_est ?? null,
           fecha_fin_est: input.fecha_fin_est ?? null,
