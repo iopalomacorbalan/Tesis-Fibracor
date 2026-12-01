@@ -30,6 +30,7 @@ export interface Usuario {
   user_id: string;
   nombre: string;
   email: string;
+  email_calendar: string | null;        // email real para invitaciones de Calendar; null = usa email
   telefono: string | null;
   area: UserArea;
   rol: string | null;
@@ -259,6 +260,33 @@ export interface CompraConRelaciones extends Compra {
   obra?: Obra | null;
   solicitante?: Usuario | null;
   items?: CompraItemConRelaciones[];
+}
+
+// ====== PENDIENTES / URGENTES ======
+export type TipoPedidoPendiente = "material" | "asistencia" | "reparacion" | "otro";
+export type PrioridadPendiente = "normal" | "urgente";
+export type EstadoPendiente = "abierto" | "resuelto" | "cancelado";
+
+export interface Pendiente {
+  id: string;
+  reporte_id: string | null;
+  obra_id: string | null;
+  tipo_pedido: TipoPedidoPendiente;
+  descripcion: string;
+  responsable_id: string | null;
+  prioridad: PrioridadPendiente;
+  vence_el: string | null;          // fecha (ej. +48hs)
+  estado: EstadoPendiente;
+  resuelto_at: string | null;
+  creado_por: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PendienteConRelaciones extends Pendiente {
+  obra?: Obra | null;
+  responsable?: Usuario | null;
+  creador?: Usuario | null;
 }
 
 export type TipoReporte = "general" | "actuacion" | "avance";

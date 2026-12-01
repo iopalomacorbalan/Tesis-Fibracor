@@ -46,7 +46,7 @@ const NIVELES = [
   { value: "editar", label: "Ver y editar" },
 ] as const;
 
-const VACIO = { nombre: "", email: "", telefono: "", area: "Tecnico" as UserArea, password: "" };
+const VACIO = { nombre: "", email: "", email_calendar: "", telefono: "", area: "Tecnico" as UserArea, password: "" };
 
 export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
   const isEdit = !!usuario;
@@ -64,7 +64,7 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
   useEffect(() => {
     if (!open) return;
     setForm(usuario
-      ? { nombre: usuario.nombre, email: usuario.email, telefono: usuario.telefono ?? "", area: usuario.area, password: "" }
+      ? { nombre: usuario.nombre, email: usuario.email, email_calendar: usuario.email_calendar ?? "", telefono: usuario.telefono ?? "", area: usuario.area, password: "" }
       : VACIO);
     setPermisos(usuario?.modulos_custom ?? {});
     setErrors({});
@@ -77,6 +77,7 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
     if (!isEdit && !/^\S+@\S+\.\S+$/.test(form.email.trim())) errs.email = "Email inválido";
     if (!isEdit && form.password.length < 6) errs.password = "Mínimo 6 caracteres";
     if (isEdit && form.password && form.password.length < 6) errs.password = "Mínimo 6 caracteres";
+    if (form.email_calendar.trim() && !/^\S+@\S+\.\S+$/.test(form.email_calendar.trim())) errs.email_calendar = "Email inválido";
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -91,7 +92,10 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
           nombre: form.nombre.trim(),
           telefono: form.telefono.trim(),
           area: form.area,
-          ...(esDireccion && { modulos_custom: limpiarPermisos(permisos, form.area) }),
+          ...(esDireccion && {
+            email_calendar: form.email_calendar.trim() || null,
+            modulos_custom: limpiarPermisos(permisos, form.area),
+          }),
         });
         if (form.password) {
           await cambiarPassword.mutateAsync({ id: usuario.id, password: form.password });
@@ -104,7 +108,10 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
           password: form.password,
           area: form.area,
           telefono: form.telefono.trim(),
-          ...(esDireccion && { modulos_custom: limpiarPermisos(permisos, form.area) }),
+          ...(esDireccion && {
+            email_calendar: form.email_calendar.trim() || null,
+            modulos_custom: limpiarPermisos(permisos, form.area),
+          }),
         });
         toast.success(`Usuario ${form.nombre.trim()} creado`);
       }
@@ -151,6 +158,21 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
         className={errors.email ? "border-destructive" : ""}
       />
       {errors.email && <p className="text-sm text-destructive">{errors.email}</p>}
+    </div>
+  );
+  const campoEmailCalendar = (
+    <div className="space-y-2">
+      <Label htmlFor="email_calendar">Email real (Calendar)</Label>
+      <Input
+        id="email_calendar" type="email"
+        value={form.email_calendar}
+        onChange={(e) => setForm(f => ({ ...f, email_calendar: e.target.value }))}
+        placeholder="ej: juan.perez@gmail.com"
+        className={errors.email_calendar ? "border-destructive" : ""}
+      />
+      {errors.email_calendar
+        ? <p className="text-sm text-destructive">{errors.email_calendar}</p>
+        : <p className="text-[11px] text-muted-foreground">Correo real para invitar a eventos de Calendar. Si lo dejás vacío, se usa el email de arriba. No afecta el acceso.</p>}
     </div>
   );
   const campoTelefono = (
@@ -222,6 +244,7 @@ export function UsuarioDialog({ open, onOpenChange, usuario }: Props) {
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
       {campoNombre}
       {campoEmail}
+      {campoEmailCalendar}
       {campoTelefono}
       {campoArea}
       <div className="sm:col-span-2">{campoPassword}</div>

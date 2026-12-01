@@ -20,7 +20,8 @@ import { useAuth } from "@/lib/auth";
 import { procesarImagenes } from "@/lib/imageProcessing";
 import { TimePicker } from "@/components/ui/time-picker";
 import { supabase } from "@/lib/supabase";
-import type { ReporteConRelaciones, TipoReporte, EstadoFinalReporte } from "@/types/database";
+import type { ReporteConRelaciones, TipoReporte, EstadoFinalReporte, TipoPedidoPendiente } from "@/types/database";
+import { useCrearUrgente } from "@/modules/pendientes/useUrgentes";
 
 interface Props {
   open: boolean;
@@ -37,6 +38,7 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
   const { data: todosUsuarios = [] } = useUsuarios();
   const crear = useCrearReporte();
   const editar = useEditarReporte();
+  const crearPendiente = useCrearUrgente();
   const agregarFotos = useAgregarFotos();
   const eliminarFoto = useEliminarFoto();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -78,6 +80,13 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
   const [faltantes, setFaltantes] = useState("");
   const [objetivoManana, setObjetivoManana] = useState("");
   const [sectorLimpio, setSectorLimpio] = useState<boolean | null>(null);
+
+  // Pendiente a asignar (opcional, nace del reporte)
+  const [dejarPendiente, setDejarPendiente] = useState(false);
+  const [pendTipo, setPendTipo] = useState<TipoPedidoPendiente>("material");
+  const [pendDescripcion, setPendDescripcion] = useState("");
+  const [pendResponsable, setPendResponsable] = useState("");
+  const [pendVence, setPendVence] = useState("");
 
   useEffect(() => {
     if (open) {
@@ -131,6 +140,12 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
         setSector(""); setAvCanalizacion(""); setAvTendido(""); setAvConectorizacion("");
         setPctAvance(""); setCambiosPlano(""); setDemoras(""); setFaltantes("");
         setObjetivoManana(""); setSectorLimpio(null);
+        // Pendiente: por defecto no, vencimiento +48hs
+        setDejarPendiente(false);
+        setPendTipo("material");
+        setPendDescripcion("");
+        setPendResponsable("");
+        setPendVence(new Date(Date.now() + 48 * 3600 * 1000).toISOString().slice(0, 10));
       }
       setFotos([]);
       setPreviews([]);
@@ -309,6 +324,24 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
         await supabase.from("reporte_tecnicos").insert(
           asistentes.map(tid => ({ reporte_id: reporteId, tecnico_id: tid }))
         );
+      }
+
+      // Crear pendiente si se marcó (solo al crear el reporte)
+      if (!isEdit && dejarPendiente && pendDescripcion.trim()) {
+        try {
+          await crearPendiente.mutateAsync({
+            reporte_id: reporteId,
+            obra_id: obraId,
+            tipo_pedido: pendTipo,
+            descripcion: pendDescripcion.trim(),
+            responsable_id: pendResponsable || null,
+            prioridad: "urgente",
+            vence_el: pendVence || null,
+          });
+          toast.success("Pendiente registrado en el tablero");
+        } catch (ep: any) {
+          toast.error("El reporte se guardó, pero el pendiente no: " + ep.message);
+        }
       }
 
       onOpenChange(false);
@@ -496,6 +529,38 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
                     className={`px-4 py-1.5 rounded-full text-xs font-medium border ${sectorLimpio === false ? "bg-destructive text-destructive-foreground border-destructive" : "bg-background text-muted-foreground border-input hover:border-primary/40"}`}>No</button>
                 </div>
               </div>
+
+              {/* Dejar un pendiente a un responsable (nace del reporte) */}
+              <BloquePendiente
+                activo={dejarPendiente}
+                onToggle={(v) => {
+                  setDejarPendiente(v);
+                  if (v && !pendDescripcion) setPendDescripcion(faltantes || "");
+                }}
+                tipo={pendTipo} setTipo={setPendTipo}
+                descripcion={pendDescripcion} setDescripcion={setPendDescripcion}
+                responsable={pendResponsable} setResponsable={setPendResponsable}
+                vence={pendVence} setVence={setPendVence}
+                usuarios={todosUsuarios}
+              />
+            </div>
+          )}
+
+          {/* Pendiente también disponible en actuación técnica */}
+          {tipo === "actuacion" && (
+            <div className="space-y-4">
+              <BloquePendiente
+                activo={dejarPendiente}
+                onToggle={(v) => {
+                  setDejarPendiente(v);
+                  if (v && !pendDescripcion) setPendDescripcion(pendientes || "");
+                }}
+                tipo={pendTipo} setTipo={setPendTipo}
+                descripcion={pendDescripcion} setDescripcion={setPendDescripcion}
+                responsable={pendResponsable} setResponsable={setPendResponsable}
+                vence={pendVence} setVence={setPendVence}
+                usuarios={todosUsuarios}
+              />
             </div>
           )}
 
@@ -721,5 +786,78 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ===== Bloque reutilizable: dejar un pendiente a un responsable =====
+function BloquePendiente(props: {
+  activo: boolean;
+  onToggle: (v: boolean) => void;
+  tipo: TipoPedidoPendiente;
+  setTipo: (v: TipoPedidoPendiente) => void;
+  descripcion: string;
+  setDescripcion: (v: string) => void;
+  responsable: string;
+  setResponsable: (v: string) => void;
+  vence: string;
+  setVence: (v: string) => void;
+  usuarios: { id: string; nombre: string; area: string }[];
+}) {
+  const { activo, onToggle, tipo, setTipo, descripcion, setDescripcion, responsable, setResponsable, vence, setVence, usuarios } = props;
+  return (
+    <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 space-y-3">
+      <button
+        type="button"
+        onClick={() => onToggle(!activo)}
+        className="flex items-center gap-2 text-sm font-medium"
+      >
+        <span className={`h-4 w-4 rounded border flex items-center justify-center text-[10px] ${activo ? "bg-warning text-warning-foreground border-warning" : "border-input"}`}>
+          {activo ? "✓" : ""}
+        </span>
+        🔔 Dejar un pendiente a un responsable
+      </button>
+
+      {activo && (
+        <div className="space-y-3 pt-1">
+          <p className="text-[11px] text-muted-foreground">
+            Queda registrado como pendiente. Dirección y el responsable lo ven en el tablero de Pendientes, y se puede agendar en Calendar.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Tipo de pedido</Label>
+              <Select value={tipo} onValueChange={(v) => setTipo(v as TipoPedidoPendiente)}>
+                <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="material">📦 Falta material</SelectItem>
+                  <SelectItem value="asistencia">🛟 Asistencia remota</SelectItem>
+                  <SelectItem value="reparacion">🔧 Reparación / 3ro</SelectItem>
+                  <SelectItem value="otro">📝 Otro</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Responsable</Label>
+              <Select value={responsable || "sin"} onValueChange={(v) => setResponsable(v === "sin" ? "" : v)}>
+                <SelectTrigger className="h-9"><SelectValue placeholder="¿A quién?" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="sin">— Sin asignar —</SelectItem>
+                  {usuarios.map(u => (
+                    <SelectItem key={u.id} value={u.id}>{u.nombre} ({u.area})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">¿Qué se necesita?</Label>
+            <Textarea rows={2} placeholder="Ej: 2 cajas de UTP Cat6 para no frenar el tendido..." value={descripcion} onChange={(e) => setDescripcion(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Vence el</Label>
+            <Input type="date" value={vence} onChange={(e) => setVence(e.target.value)} className="h-9" />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

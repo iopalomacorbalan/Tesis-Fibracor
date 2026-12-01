@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Briefcase, Package, ClipboardList, ShoppingCart, FileText,
-  AlertTriangle, Clock, GitBranch, Wrench, TrendingUp, Users,
+  AlertTriangle, Clock, GitBranch, Wrench, TrendingUp, Users, Bell,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { useSolicitudes } from "@/modules/solicitudes/useSolicitudes";
 import { useDevolucionesPendientes } from "@/modules/movimientos/useMovimientos";
 import { useCompras } from "@/modules/compras/useCompras";
 import { useReportes } from "@/modules/reportes/useReportes";
+import { useUrgentesCount } from "@/modules/pendientes/useUrgentes";
 import { useClientes } from "@/modules/crm/clientes/useClientes";
 import { usePrecioHoraTecnica, useActualizarPrecioHora } from "./useConfigGlobal";
 import { useAuth } from "@/lib/auth";
@@ -30,6 +31,7 @@ export default function DashboardPage() {
   const { data: compras = [] } = useCompras();
   const { data: reportes = [] } = useReportes();
   const { data: clientes = [] } = useClientes();
+  const { data: urgentesCount = 0 } = useUrgentesCount();
 
   const obrasActivas = obras.filter(o => o.estado === "En ejecucion");
   const obrasPendientes = obras.filter(o => o.estado === "Pendiente OIO");
@@ -59,8 +61,17 @@ export default function DashboardPage() {
       </div>
 
       {/* Alertas críticas arriba */}
-      {(itemsCriticos.length > 0 || pendientes.length > 0 || solicitudesUrgentes.length > 0 || itemsFS.length > 0) && (
+      {(urgentesCount > 0 || itemsCriticos.length > 0 || pendientes.length > 0 || solicitudesUrgentes.length > 0 || itemsFS.length > 0) && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          {urgentesCount > 0 && (
+            <AlertCard
+              to="/pendientes"
+              icon={<Bell className="h-5 w-5" />}
+              title="Pendientes urgentes"
+              count={urgentesCount}
+              variant="destructive"
+            />
+          )}
           {solicitudesUrgentes.length > 0 && (
             <AlertCard
               to="/solicitudes"
