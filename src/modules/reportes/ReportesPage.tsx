@@ -41,7 +41,9 @@ export default function ReportesPage() {
         (r.obra?.obra_id?.toLowerCase().includes(q) ?? false) ||
         (r.tecnico?.nombre?.toLowerCase().includes(q) ?? false) ||
         (r.descripcion?.toLowerCase().includes(q) ?? false) ||
-        (r.trabajos_realizados?.toLowerCase().includes(q) ?? false)
+        (r.trabajos_realizados?.toLowerCase().includes(q) ?? false) ||
+        (r.falla_reportada?.toLowerCase().includes(q) ?? false) ||
+        (r.sector?.toLowerCase().includes(q) ?? false)
       );
     });
   }, [reportes, search]);
@@ -217,7 +219,11 @@ function ReporteCard({
 
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-2 mb-1">
-          <span className="font-bold text-sm">{reporte.reporte_id}</span>
+          <span className="font-bold text-sm flex items-center gap-1.5">
+            {reporte.reporte_id}
+            {reporte.tipo === "actuacion" && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">🔧 Actuación</span>}
+            {reporte.tipo === "avance" && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">🏗️ Avance</span>}
+          </span>
           <span className="text-xs text-muted-foreground">{formatDate(reporte.fecha)}</span>
         </div>
 
@@ -239,14 +245,15 @@ function ReporteCard({
           )}
         </div>
 
-        {reporte.descripcion && (
-          <p className="text-sm line-clamp-2">{reporte.descripcion}</p>
-        )}
-        {!reporte.descripcion && reporte.trabajos_realizados && (
-          <p className="text-sm line-clamp-2 text-muted-foreground">
-            {reporte.trabajos_realizados}
-          </p>
-        )}
+        {(() => {
+          // Resumen según el tipo de reporte
+          const resumen = reporte.tipo === "actuacion"
+            ? (reporte.falla_reportada || reporte.trabajos_realizados)
+            : reporte.tipo === "avance"
+            ? (reporte.sector ? `${reporte.sector}${reporte.pct_avance != null ? ` · ${reporte.pct_avance}%` : ""}` : (reporte.avance_tendido || reporte.avance_canalizacion || reporte.trabajos_realizados))
+            : (reporte.descripcion || reporte.trabajos_realizados);
+          return resumen ? <p className="text-sm line-clamp-2 text-muted-foreground">{resumen}</p> : null;
+        })()}
 
         <div className="flex justify-end gap-1 mt-2">
           <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); onClick(); }}>

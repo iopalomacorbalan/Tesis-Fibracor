@@ -261,17 +261,44 @@ export interface CompraConRelaciones extends Compra {
   items?: CompraItemConRelaciones[];
 }
 
+export type TipoReporte = "general" | "actuacion" | "avance";
+export type EstadoFinalReporte = "resuelto" | "provisorio" | "pendiente";
+
 export interface Reporte {
   id: string;
   reporte_id: string;
   obra_id: string;
   tecnico_id: string | null;
   fecha: string;
+  tipo: TipoReporte;                 // plantilla del reporte
   descripcion: string | null;
   trabajos_realizados: string | null;
   pendientes: string | null;
   hora_entrada: string | null;  // formato "HH:MM:SS"
   hora_salida: string | null;
+  // Comunes nuevas
+  contacto_sitio: string | null;
+  materiales_usados: string | null;
+  // Actuación técnica
+  falla_reportada: string | null;
+  causa_encontrada: string | null;
+  ubicacion_exacta: string | null;
+  pruebas_mediciones: string | null;
+  estado_final: EstadoFinalReporte | null;
+  foto_antes: boolean;
+  foto_despues: boolean;
+  foto_etiquetas: boolean;
+  // Avance de obra
+  sector: string | null;
+  avance_canalizacion: string | null;
+  avance_tendido: string | null;
+  avance_conectorizacion: string | null;
+  pct_avance: number | null;
+  cambios_plano: string | null;
+  demoras_impedimentos: string | null;
+  faltantes_urgentes: string | null;
+  objetivo_manana: string | null;
+  sector_limpio: boolean | null;
   created_at: string;
 }
 

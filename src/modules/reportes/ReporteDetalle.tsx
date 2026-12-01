@@ -32,7 +32,7 @@ export function ReporteDetalle({ open, onOpenChange, reporte }: Props) {
   return (
     <>
       <Dialog open={open && !isLightboxOpen} onOpenChange={(o) => { if (!isLightboxOpen) onOpenChange(o); }}>
-        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-auto sm:max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
             <DialogTitle>{reporte.reporte_id}</DialogTitle>
             <DialogDescription>
@@ -55,25 +55,106 @@ export function ReporteDetalle({ open, onOpenChange, reporte }: Props) {
           </DialogHeader>
 
           <div className="space-y-4">
-            {reporte.descripcion && (
-              <div>
-                <h3 className="text-sm font-semibold mb-1">Descripción general</h3>
-                <p className="text-sm whitespace-pre-wrap">{reporte.descripcion}</p>
+            {/* Badge de tipo + contacto en sitio */}
+            {reporte.tipo && reporte.tipo !== "general" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/15 text-primary border border-primary/30">
+                  {reporte.tipo === "actuacion" ? "🔧 Actuación técnica" : "🏗️ Avance de obra"}
+                </span>
+                {reporte.contacto_sitio && (
+                  <span className="text-xs text-muted-foreground">Contacto: {reporte.contacto_sitio}</span>
+                )}
               </div>
             )}
 
-            {reporte.trabajos_realizados && (
-              <div>
-                <h3 className="text-sm font-semibold mb-1">Trabajos realizados</h3>
-                <p className="text-sm whitespace-pre-wrap">{reporte.trabajos_realizados}</p>
+            {/* ===== Actuación técnica ===== */}
+            {reporte.tipo === "actuacion" && (
+              <div className="space-y-3">
+                <Campo titulo="⚠️ Falla reportada" valor={reporte.falla_reportada} />
+                <Campo titulo="🔍 Causa encontrada" valor={reporte.causa_encontrada} />
+                <Campo titulo="🛠️ Trabajo realizado" valor={reporte.trabajos_realizados} />
+                <Campo titulo="📍 Ubicación exacta" valor={reporte.ubicacion_exacta} />
+                <Campo titulo="📦 Materiales usados" valor={reporte.materiales_usados} />
+                <Campo titulo="✅ Pruebas / Mediciones" valor={reporte.pruebas_mediciones} />
+                {reporte.estado_final && (
+                  <div>
+                    <h3 className="text-sm font-semibold mb-1">📌 Estado final</h3>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium border ${
+                      reporte.estado_final === "resuelto" ? "bg-success/15 text-success border-success/30"
+                      : reporte.estado_final === "provisorio" ? "bg-warning/15 text-warning border-warning/30"
+                      : "bg-destructive/15 text-destructive border-destructive/30"}`}>
+                      {reporte.estado_final === "resuelto" ? "Resuelto 100%" : reporte.estado_final === "provisorio" ? "Provisorio" : "Pendiente"}
+                    </span>
+                  </div>
+                )}
+                {(reporte.foto_antes || reporte.foto_despues || reporte.foto_etiquetas) && (
+                  <div>
+                    <h3 className="text-sm font-semibold mb-1">📸 Fotos adjuntas</h3>
+                    <div className="flex gap-2 text-xs">
+                      {reporte.foto_antes && <span className="px-2 py-0.5 rounded-full bg-muted">Antes</span>}
+                      {reporte.foto_despues && <span className="px-2 py-0.5 rounded-full bg-muted">Después</span>}
+                      {reporte.foto_etiquetas && <span className="px-2 py-0.5 rounded-full bg-muted">Etiquetas</span>}
+                    </div>
+                  </div>
+                )}
+                <Campo titulo="💡 Observaciones / Pendientes" valor={reporte.pendientes} />
               </div>
             )}
 
-            {reporte.pendientes && (
-              <div>
-                <h3 className="text-sm font-semibold mb-1">Observaciones / Pendientes</h3>
-                <p className="text-sm whitespace-pre-wrap">{reporte.pendientes}</p>
+            {/* ===== Avance de obra ===== */}
+            {reporte.tipo === "avance" && (
+              <div className="space-y-3">
+                <Campo titulo="🏢 Sector" valor={reporte.sector} />
+                <div className="text-xs font-semibold text-primary">📈 Avance del día</div>
+                <Campo titulo="Canalización" valor={reporte.avance_canalizacion} />
+                <Campo titulo="Tendido" valor={reporte.avance_tendido} />
+                <Campo titulo="Conectorización / Montaje" valor={reporte.avance_conectorizacion} />
+                {reporte.pct_avance != null && (
+                  <div>
+                    <h3 className="text-sm font-semibold mb-1">% Avance del sector</h3>
+                    <p className="text-sm">{reporte.pct_avance}%</p>
+                  </div>
+                )}
+                <div className="text-xs font-semibold text-primary">🚧 Desvíos y bloqueos</div>
+                <Campo titulo="Cambios s/plano" valor={reporte.cambios_plano} />
+                <Campo titulo="Demoras / Impedimentos" valor={reporte.demoras_impedimentos} />
+                <div className="text-xs font-semibold text-primary">📦 Materiales y próxima jornada</div>
+                <Campo titulo="Consumo relevante hoy" valor={reporte.materiales_usados} />
+                <Campo titulo="Faltantes urgentes (48 hs)" valor={reporte.faltantes_urgentes} />
+                <Campo titulo="Objetivo de mañana" valor={reporte.objetivo_manana} />
+                {reporte.sector_limpio != null && (
+                  <div>
+                    <h3 className="text-sm font-semibold mb-1">🧹 Sector limpio y acopiado</h3>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium border ${reporte.sector_limpio ? "bg-success/15 text-success border-success/30" : "bg-destructive/15 text-destructive border-destructive/30"}`}>
+                      {reporte.sector_limpio ? "Sí" : "No"}
+                    </span>
+                  </div>
+                )}
               </div>
+            )}
+
+            {/* ===== General (formato anterior) ===== */}
+            {(!reporte.tipo || reporte.tipo === "general") && (
+              <>
+                {reporte.descripcion && (
+                  <div>
+                    <h3 className="text-sm font-semibold mb-1">Descripción general</h3>
+                    <p className="text-sm whitespace-pre-wrap">{reporte.descripcion}</p>
+                  </div>
+                )}
+                {reporte.trabajos_realizados && (
+                  <div>
+                    <h3 className="text-sm font-semibold mb-1">Trabajos realizados</h3>
+                    <p className="text-sm whitespace-pre-wrap">{reporte.trabajos_realizados}</p>
+                  </div>
+                )}
+                {reporte.pendientes && (
+                  <div>
+                    <h3 className="text-sm font-semibold mb-1">Observaciones / Pendientes</h3>
+                    <p className="text-sm whitespace-pre-wrap">{reporte.pendientes}</p>
+                  </div>
+                )}
+              </>
             )}
 
             {reporte.fotos && reporte.fotos.length > 0 && (
@@ -111,5 +192,16 @@ export function ReporteDetalle({ open, onOpenChange, reporte }: Props) {
         onClose={() => setLightboxIndex(null)}
       />
     </>
+  );
+}
+
+/** Muestra un campo título + valor solo si el valor tiene contenido. */
+function Campo({ titulo, valor }: { titulo: string; valor: string | null | undefined }) {
+  if (!valor) return null;
+  return (
+    <div>
+      <h3 className="text-sm font-semibold mb-1">{titulo}</h3>
+      <p className="text-sm whitespace-pre-wrap">{valor}</p>
+    </div>
   );
 }

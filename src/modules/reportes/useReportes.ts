@@ -1,7 +1,32 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { prepararFoto } from "@/lib/imagenes";
-import type { Reporte, ReporteConRelaciones, ReporteFoto } from "@/types/database";
+import type { Reporte, ReporteConRelaciones, ReporteFoto, TipoReporte, EstadoFinalReporte } from "@/types/database";
+
+/** Campos de las plantillas (actuación técnica / avance de obra). Todos opcionales. */
+export type CamposPlantilla = Partial<{
+  tipo: TipoReporte;
+  contacto_sitio: string | null;
+  materiales_usados: string | null;
+  falla_reportada: string | null;
+  causa_encontrada: string | null;
+  ubicacion_exacta: string | null;
+  pruebas_mediciones: string | null;
+  estado_final: EstadoFinalReporte | null;
+  foto_antes: boolean;
+  foto_despues: boolean;
+  foto_etiquetas: boolean;
+  sector: string | null;
+  avance_canalizacion: string | null;
+  avance_tendido: string | null;
+  avance_conectorizacion: string | null;
+  pct_avance: number | null;
+  cambios_plano: string | null;
+  demoras_impedimentos: string | null;
+  faltantes_urgentes: string | null;
+  objetivo_manana: string | null;
+  sector_limpio: boolean | null;
+}>;
 
 const KEY = "reportes";
 const BUCKET = "reportes-fotos";
@@ -56,7 +81,7 @@ export function useReporte(id: string | undefined) {
   });
 }
 
-type ReporteInput = {
+type ReporteInput = CamposPlantilla & {
   obra_id: string;
   fecha?: string;
   descripcion?: string;
@@ -74,17 +99,20 @@ export function useCrearReporte() {
       const userResp = await supabase.auth.getUser();
       const userId = userResp.data.user?.id;
 
+      const { fotos, obra_id, fecha, descripcion, trabajos_realizados, pendientes, hora_entrada, hora_salida, ...campos } = input;
+
       const { data: rep, error } = await supabase
         .from("reportes")
         .insert({
-          obra_id: input.obra_id,
+          obra_id,
           tecnico_id: userId ?? null,
-          fecha: input.fecha ?? new Date().toISOString().slice(0, 10),
-          descripcion: input.descripcion ?? null,
-          trabajos_realizados: input.trabajos_realizados ?? null,
-          pendientes: input.pendientes ?? null,
-          hora_entrada: input.hora_entrada ?? null,
-          hora_salida: input.hora_salida ?? null,
+          fecha: fecha ?? new Date().toISOString().slice(0, 10),
+          descripcion: descripcion ?? null,
+          trabajos_realizados: trabajos_realizados ?? null,
+          pendientes: pendientes ?? null,
+          hora_entrada: hora_entrada ?? null,
+          hora_salida: hora_salida ?? null,
+          ...campos, // tipo + campos de la plantilla elegida
         } as any)
         .select()
         .single();
@@ -92,8 +120,8 @@ export function useCrearReporte() {
       const repRow = rep as any;
 
       // Subir fotos si las hay
-      if (input.fotos && input.fotos.length > 0) {
-        for (const original of input.fotos) {
+      if (fotos && fotos.length > 0) {
+        for (const original of fotos) {
           // Comprimir + generar miniatura antes de subir
           const { principal, miniatura } = await prepararFoto(original);
           const ts = Date.now();
@@ -210,7 +238,7 @@ export function useEditarReporte() {
   return useMutation({
     mutationFn: async ({ id, patch }: {
       id: string;
-      patch: Partial<{
+      patch: CamposPlantilla & Partial<{
         fecha: string;
         descripcion: string | null;
         trabajos_realizados: string | null;
