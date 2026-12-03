@@ -7,24 +7,22 @@
 //    USUARIO (no service role), así la RLS filtra solo. La IA ve únicamente lo
 //    que el usuario puede ver. No se puede engañar al modelo para revelar lo
 //    que la base no le entrega.
-//  - A Gemini se le manda solo texto interno. No se incluyen nombres/CUIT de
+//  - A la IA se le manda solo texto interno. No se incluyen nombres/CUIT de
 //    clientes (solo códigos internos de obra).
-//  - La API key vive en el secreto GEMINI_API_KEY, nunca en el navegador.
+//  - Las API keys viven en secretos (GEMINI_API_KEY / GROQ_API_KEY), nunca en
+//    el navegador.
 //
-// Flujo: pregunta -> Gemini decide si usar una herramienta -> la función la
-// ejecuta con RLS -> Gemini arma la respuesta final.
+// Proveedores: se intenta Gemini (gratis) y, si agota su cupo (429/503), se cae
+// a Groq (gratis) como respaldo, para no quedarse sin servicio.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
+const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") ?? "";
 
-// Modelos a probar en orden. Se verificó con la API key real cuáles responden:
-// los flash "grandes" (3.6/3.7/3.8/flash-latest) dan 429 por cupo gratuito muy
-// bajo o 503 por saturación; los flash-lite tienen cupo gratis más holgado y
-// responden 200. Por eso van primero los lite. Ante 503/429 se reintenta y cae
-// al siguiente.
+// Modelos de Gemini a probar en orden (flash-lite: cupo gratis más holgado).
 const GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-flash-lite-latest",
@@ -33,6 +31,10 @@ const GEMINI_MODELS = [
 ];
 const urlModelo = (m: string) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
+
+// Modelos de Groq (respaldo). Verificados con function calling.
+const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 
 // Áreas que pueden usar el asistente en la Etapa 1.
 const AREAS_PERMITIDAS = ["Direccion", "Operaciones"];
@@ -53,118 +55,124 @@ function json(body: unknown, status = 200) {
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
+// Error que indica "este proveedor agotó su cupo": dispara el fallback.
+class CuotaError extends Error {}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ==============================
-// Herramientas (declaración para Gemini)
+// Definición de herramientas (neutra), con esquema de parámetros compartido.
+// Se adapta al formato de cada proveedor más abajo.
 // ==============================
 
-const TOOLS = [{
-  function_declarations: [
-    {
-      name: "buscar_stock",
-      description: "Busca artículos del inventario por descripción, código, SKU o marca. Devuelve cantidades y ubicación.",
-      parameters: {
-        type: "object",
-        properties: {
-          texto: { type: "string", description: "Qué buscar: descripción, código, SKU o marca del artículo." },
-        },
-        required: ["texto"],
+const DEFS = [
+  {
+    name: "buscar_stock",
+    description: "Busca artículos del inventario por descripción, código, SKU o marca. Devuelve cantidades y ubicación.",
+    parameters: {
+      type: "object",
+      properties: { texto: { type: "string", description: "Qué buscar: descripción, código, SKU o marca del artículo." } },
+      required: ["texto"],
+    },
+  },
+  {
+    name: "ver_pendientes",
+    description: "Lista los pendientes/urgentes. Se puede filtrar por estado (abierto/resuelto) y prioridad (urgente/normal).",
+    parameters: {
+      type: "object",
+      properties: {
+        estado: { type: "string", description: "abierto | resuelto | todos. Por defecto abierto." },
+        solo_urgentes: { type: "boolean", description: "true para traer solo los urgentes." },
       },
     },
-    {
-      name: "ver_pendientes",
-      description: "Lista los pendientes/urgentes. Se puede filtrar por estado (abierto/resuelto) y prioridad (urgente/normal).",
-      parameters: {
-        type: "object",
-        properties: {
-          estado: { type: "string", description: "abierto | resuelto | todos. Por defecto abierto." },
-          solo_urgentes: { type: "boolean", description: "true para traer solo los urgentes." },
-        },
+  },
+  {
+    name: "ver_reportes",
+    description: "Lista los reportes de obra/actuación técnica, incluyendo qué técnico cargó cada uno. Sirve para analizar quién carga más reportes o quién redacta mejor. Se puede filtrar por tipo.",
+    parameters: {
+      type: "object",
+      properties: {
+        tipo: { type: "string", description: "actuacion | avance | todos. Por defecto todos." },
+        limite: { type: "number", description: "Cuántos traer (máx 50). Por defecto 15. Para contar por técnico, pedí bastantes (ej. 50)." },
       },
     },
-    {
-      name: "ver_reportes",
-      description: "Lista los reportes de obra/actuación técnica, incluyendo qué técnico cargó cada uno. Sirve para analizar quién carga más reportes o quién redacta mejor. Se puede filtrar por tipo.",
-      parameters: {
-        type: "object",
-        properties: {
-          tipo: { type: "string", description: "actuacion | avance | todos. Por defecto todos." },
-          limite: { type: "number", description: "Cuántos traer (máx 50). Por defecto 15. Para contar por técnico, pedí bastantes (ej. 50)." },
-        },
+  },
+  {
+    name: "ver_remitos",
+    description: "Lista remitos de entrega de materiales. Se puede filtrar por código de obra y estado de firma (pendiente/firmado).",
+    parameters: {
+      type: "object",
+      properties: {
+        obra: { type: "string", description: "Código de obra (ej. OB-0012) para filtrar. Opcional." },
+        firma: { type: "string", description: "pendiente | firmado | todos. Por defecto todos." },
+        limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
     },
-    {
-      name: "ver_remitos",
-      description: "Lista remitos de entrega de materiales. Se puede filtrar por código de obra y estado de firma (pendiente/firmado).",
-      parameters: {
-        type: "object",
-        properties: {
-          obra: { type: "string", description: "Código de obra (ej. OB-0012) para filtrar. Opcional." },
-          firma: { type: "string", description: "pendiente | firmado | todos. Por defecto todos." },
-          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
-        },
+  },
+  {
+    name: "ver_presupuestos",
+    description: "Lista presupuestos/cotizaciones. Se puede filtrar por estado (borrador/enviado/aprobado/rechazado). No incluye nombre del cliente, solo el código.",
+    parameters: {
+      type: "object",
+      properties: {
+        estado: { type: "string", description: "Estado del presupuesto. Opcional (todos por defecto)." },
+        limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
     },
-    {
-      name: "ver_presupuestos",
-      description: "Lista presupuestos/cotizaciones. Se puede filtrar por estado (borrador/enviado/aprobado/rechazado). No incluye nombre del cliente, solo el código.",
-      parameters: {
-        type: "object",
-        properties: {
-          estado: { type: "string", description: "Estado del presupuesto. Opcional (todos por defecto)." },
-          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
-        },
+  },
+  {
+    name: "ver_obras",
+    description: "Lista obras/proyectos. Se puede filtrar por estado (ej. en_curso, finalizada) y por código de obra. No incluye nombre del cliente.",
+    parameters: {
+      type: "object",
+      properties: {
+        estado: { type: "string", description: "Estado de la obra. Opcional." },
+        obra: { type: "string", description: "Código de obra para ver una en particular. Opcional." },
+        limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 15." },
       },
     },
-    {
-      name: "ver_obras",
-      description: "Lista obras/proyectos. Se puede filtrar por estado (ej. en_curso, finalizada) y por código de obra. No incluye nombre del cliente.",
-      parameters: {
-        type: "object",
-        properties: {
-          estado: { type: "string", description: "Estado de la obra. Opcional." },
-          obra: { type: "string", description: "Código de obra para ver una en particular. Opcional." },
-          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 15." },
-        },
+  },
+  {
+    name: "ver_compras",
+    description: "Lista órdenes de compra a proveedores. Se puede filtrar por estado (solicitada/aprobada/recibida) y por código de obra.",
+    parameters: {
+      type: "object",
+      properties: {
+        estado: { type: "string", description: "Estado de la compra. Opcional." },
+        obra: { type: "string", description: "Código de obra para filtrar. Opcional." },
+        limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
     },
-    {
-      name: "ver_compras",
-      description: "Lista órdenes de compra a proveedores. Se puede filtrar por estado (solicitada/aprobada/recibida) y por código de obra.",
-      parameters: {
-        type: "object",
-        properties: {
-          estado: { type: "string", description: "Estado de la compra. Opcional." },
-          obra: { type: "string", description: "Código de obra para filtrar. Opcional." },
-          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
-        },
+  },
+  {
+    name: "ver_costos_obra",
+    description: "Lista los costos cargados a una obra (materiales, mano de obra, extras). Útil para ver gastos y márgenes. Requiere el código de obra.",
+    parameters: {
+      type: "object",
+      properties: {
+        obra: { type: "string", description: "Código de obra (ej. OB-0012). Obligatorio." },
+        limite: { type: "number", description: "Cuántos traer (máx 30). Por defecto 20." },
+      },
+      required: ["obra"],
+    },
+  },
+  {
+    name: "ver_proveedores",
+    description: "Busca proveedores por nombre o rubro. Devuelve datos de contacto internos.",
+    parameters: {
+      type: "object",
+      properties: {
+        texto: { type: "string", description: "Nombre o rubro del proveedor a buscar. Opcional (lista todos si se omite)." },
+        limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 15." },
       },
     },
-    {
-      name: "ver_costos_obra",
-      description: "Lista los costos cargados a una obra (materiales, mano de obra, extras). Útil para ver gastos y márgenes. Requiere el código de obra.",
-      parameters: {
-        type: "object",
-        properties: {
-          obra: { type: "string", description: "Código de obra (ej. OB-0012). Obligatorio." },
-          limite: { type: "number", description: "Cuántos traer (máx 30). Por defecto 20." },
-        },
-        required: ["obra"],
-      },
-    },
-    {
-      name: "ver_proveedores",
-      description: "Busca proveedores por nombre o rubro. Devuelve datos de contacto internos.",
-      parameters: {
-        type: "object",
-        properties: {
-          texto: { type: "string", description: "Nombre o rubro del proveedor a buscar. Opcional (lista todos si se omite)." },
-          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 15." },
-        },
-      },
-    },
-  ],
-}];
+  },
+];
+
+// Formato Gemini: function_declarations.
+const TOOLS_GEMINI = [{ function_declarations: DEFS }];
+// Formato OpenAI/Groq: [{ type:"function", function:{...} }].
+const TOOLS_GROQ = DEFS.map((d) => ({ type: "function", function: d }));
 
 // ==============================
 // Ejecución de herramientas (CON RLS del usuario)
@@ -206,11 +214,7 @@ async function ejecutarHerramienta(
 
   if (nombre === "ver_reportes") {
     const tipo = String(args.tipo ?? "todos");
-    // Límite más alto (hasta 50) porque preguntas como "quién carga más reportes"
-    // necesitan ver muchos. Por defecto 15.
     const limite = Math.min(Number(args.limite ?? 15) || 15, 50);
-    // Se incluye el técnico que cargó el reporte (nombre, no identidad externa).
-    // NO se trae nombre/CUIT del cliente (solo código de obra).
     let q = userClient
       .from("reportes")
       .select("reporte_id, fecha, tipo, sector, pct_avance, falla_reportada, estado_final, trabajos_realizados, faltantes_urgentes, obra:obras(obra_id, nombre_obra), tecnico:usuarios!reportes_tecnico_id_fkey(nombre)")
@@ -226,9 +230,6 @@ async function ejecutarHerramienta(
     const obra = String(args.obra ?? "").trim();
     const firma = String(args.firma ?? "todos");
     const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
-    // Solo código de obra; NO nombre/CUIT del cliente.
-    // Si se filtra por obra, se usa inner join (obras!inner) para que el filtro
-    // sobre la tabla embebida realmente aplique.
     const relObra = obra ? "obra:obras!inner(obra_id, nombre_obra)" : "obra:obras(obra_id, nombre_obra)";
     let q = userClient
       .from("remitos")
@@ -245,7 +246,6 @@ async function ejecutarHerramienta(
   if (nombre === "ver_presupuestos") {
     const estado = String(args.estado ?? "todos");
     const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
-    // Sin nombre/CUIT del cliente: solo código de presupuesto y de obra.
     let q = userClient
       .from("presupuestos")
       .select("presupuesto_id, fecha, estado, moneda, validez_dias, observaciones, obra:obras(obra_id, nombre_obra)")
@@ -261,7 +261,6 @@ async function ejecutarHerramienta(
     const estado = String(args.estado ?? "todos");
     const obra = String(args.obra ?? "").trim();
     const limite = Math.min(Number(args.limite ?? 15) || 15, 20);
-    // Sin cliente: solo código, nombre de obra, sitio, fechas y estado.
     let q = userClient
       .from("obras")
       .select("obra_id, nombre_obra, sitio, estado, fecha_inicio_est, fecha_fin_est, fecha_inicio_real, fecha_fin_real, observaciones")
@@ -295,7 +294,6 @@ async function ejecutarHerramienta(
     const obra = String(args.obra ?? "").trim();
     if (!obra) return { error: "Falta el código de obra." };
     const limite = Math.min(Number(args.limite ?? 20) || 20, 30);
-    // Buscar la obra por código para obtener su id.
     const { data: obraRow, error: eObra } = await userClient
       .from("obras").select("id, obra_id, nombre_obra").eq("obra_id", obra).maybeSingle();
     if (eObra) return { error: eObra.message };
@@ -328,14 +326,11 @@ async function ejecutarHerramienta(
   return { error: `Herramienta desconocida: ${nombre}` };
 }
 
-// ==============================
-// Gemini
-// ==============================
-
 const SYSTEM_PROMPT = `Sos el asistente interno del CRM de FIBRACOR (telecomunicaciones, Córdoba, Argentina).
 Ayudás a Dirección y Operaciones a consultar datos internos. Podés leer: stock/inventario,
-pendientes/urgentes, reportes de obra, remitos, presupuestos, obras, órdenes de compra,
-costos por obra y proveedores. Para filtrar por una obra usá su código (ej. OB-0012).
+pendientes/urgentes, reportes de obra (con el técnico que los cargó), remitos, presupuestos,
+obras, órdenes de compra, costos por obra y proveedores. Para filtrar por una obra usá su
+código (ej. OB-0012).
 Reglas:
 - Respondé en español rioplatense, claro y breve.
 - Usá SIEMPRE las herramientas para traer datos reales; nunca inventes cantidades, nombres ni cifras.
@@ -344,46 +339,103 @@ Reglas:
 - Si te piden crear, modificar o borrar algo, aclarás que por ahora solo podés consultar (lectura).
 - Si la pregunta no es sobre el CRM, respondé que solo ayudás con datos internos de FIBRACOR.`;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// ==============================
+// Proveedor 1: Gemini (formato nativo)
+// ==============================
 
-async function llamarGemini(contents: any[]): Promise<any> {
+async function unaLlamadaGemini(contents: any[]): Promise<any> {
   const cuerpo = JSON.stringify({
     system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents,
-    tools: TOOLS,
+    tools: TOOLS_GEMINI,
   });
-
-  let ultimoDetalle = "";
-  let ultimoStatus = 0;
-
-  // Por cada modelo, hasta 3 intentos ante saturación (503) o límite (429).
+  let ultimoStatus = 0, ultimoDetalle = "";
   for (const modelo of GEMINI_MODELS) {
     for (let intento = 0; intento < 3; intento++) {
       const resp = await fetch(`${urlModelo(modelo)}?key=${GEMINI_API_KEY}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: cuerpo,
+        method: "POST", headers: { "Content-Type": "application/json" }, body: cuerpo,
       });
       if (resp.ok) return await resp.json();
-
       ultimoStatus = resp.status;
       ultimoDetalle = (await resp.text()).slice(0, 300);
-
-      // 503 (saturado) o 429 (límite): esperar y reintentar.
-      if (resp.status === 503 || resp.status === 429) {
-        await sleep(600 * (intento + 1)); // 0.6s, 1.2s, 1.8s
-        continue;
-      }
-      // Otro error (400, 404, etc.): no insistir con este modelo.
+      if (resp.status === 503 || resp.status === 429) { await sleep(600 * (intento + 1)); continue; }
       break;
     }
-    // Pasar al modelo de respaldo.
   }
-
+  // Cupo/saturación en todos los modelos -> pedir fallback.
   if (ultimoStatus === 503 || ultimoStatus === 429) {
-    throw new HttpError(503, "El asistente está con mucha demanda en este momento. Probá de nuevo en unos segundos.");
+    throw new CuotaError(`Gemini sin cupo (${ultimoStatus})`);
   }
   throw new HttpError(502, `Error de Gemini (${ultimoStatus}): ${ultimoDetalle}`);
+}
+
+async function conversarGemini(contents: any[], userClient: any): Promise<string> {
+  for (let vuelta = 0; vuelta < 6; vuelta++) {
+    const data = await unaLlamadaGemini(contents);
+    const parts = data?.candidates?.[0]?.content?.parts ?? [];
+    const fnCall = parts.find((p: any) => p.functionCall)?.functionCall;
+    if (fnCall) {
+      // Reenviar el turno del modelo COMPLETO (preserva thought_signature de 3.x).
+      contents.push({ role: "model", parts });
+      const resultado = await ejecutarHerramienta(fnCall.name, fnCall.args ?? {}, userClient);
+      contents.push({ role: "user", parts: [{ functionResponse: { name: fnCall.name, response: { resultado } } }] });
+      continue;
+    }
+    const texto = parts.map((p: any) => p.text ?? "").join("").trim();
+    return texto || "No tengo una respuesta para eso.";
+  }
+  return "La consulta fue muy compleja; probá reformularla más simple.";
+}
+
+// ==============================
+// Proveedor 2: Groq (formato OpenAI) — respaldo
+// ==============================
+
+async function unaLlamadaGroq(mensajes: any[]): Promise<any> {
+  let ultimoStatus = 0, ultimoDetalle = "";
+  for (const modelo of GROQ_MODELS) {
+    for (let intento = 0; intento < 2; intento++) {
+      const resp = await fetch(GROQ_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${GROQ_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: modelo, messages: mensajes, tools: TOOLS_GROQ, temperature: 0.3 }),
+      });
+      if (resp.ok) return await resp.json();
+      ultimoStatus = resp.status;
+      ultimoDetalle = (await resp.text()).slice(0, 300);
+      if (resp.status === 503 || resp.status === 429) { await sleep(600 * (intento + 1)); continue; }
+      break;
+    }
+  }
+  throw new HttpError(502, `Error de Groq (${ultimoStatus}): ${ultimoDetalle}`);
+}
+
+async function conversarGroq(pregunta: string, historial: any[], userClient: any): Promise<string> {
+  const mensajes: any[] = [{ role: "system", content: SYSTEM_PROMPT }];
+  for (const h of historial.slice(-10)) {
+    mensajes.push({ role: h.rol === "model" ? "assistant" : "user", content: String(h.texto ?? "") });
+  }
+  mensajes.push({ role: "user", content: pregunta });
+
+  for (let vuelta = 0; vuelta < 6; vuelta++) {
+    const data = await unaLlamadaGroq(mensajes);
+    const msg = data?.choices?.[0]?.message;
+    if (!msg) return "No tengo una respuesta para eso.";
+    const toolCalls = msg.tool_calls ?? [];
+    if (toolCalls.length > 0) {
+      // El assistant pidió herramientas: reenviar su mensaje y responder cada una.
+      mensajes.push(msg);
+      for (const tc of toolCalls) {
+        let args: Record<string, unknown> = {};
+        try { args = JSON.parse(tc.function?.arguments ?? "{}"); } catch { /* args vacíos */ }
+        const resultado = await ejecutarHerramienta(tc.function?.name ?? "", args, userClient);
+        mensajes.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ resultado }) });
+      }
+      continue;
+    }
+    return String(msg.content ?? "").trim() || "No tengo una respuesta para eso.";
+  }
+  return "La consulta fue muy compleja; probá reformularla más simple.";
 }
 
 // ==============================
@@ -394,8 +446,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    if (!GEMINI_API_KEY) {
-      throw new HttpError(500, "Falta configurar GEMINI_API_KEY en los secretos de Supabase.");
+    if (!GEMINI_API_KEY && !GROQ_API_KEY) {
+      throw new HttpError(500, "Falta configurar GEMINI_API_KEY o GROQ_API_KEY en los secretos de Supabase.");
     }
 
     const authHeader = req.headers.get("Authorization") ?? "";
@@ -420,50 +472,30 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const pregunta = String(body.pregunta ?? "").trim();
     if (!pregunta) throw new HttpError(400, "Falta la pregunta.");
-    // Historial opcional [{ rol: "user"|"model", texto }]
     const historial = Array.isArray(body.historial) ? body.historial : [];
 
-    // Armar contents con el historial + la pregunta nueva
-    const contents: any[] = [];
-    for (const h of historial.slice(-10)) {
-      const rol = h.rol === "model" ? "model" : "user";
-      contents.push({ role: rol, parts: [{ text: String(h.texto ?? "") }] });
-    }
-    contents.push({ role: "user", parts: [{ text: pregunta }] });
-
-    // Bucle de herramientas (máx 6 vueltas: con más herramientas, una consulta
-    // puede encadenar varias llamadas antes de responder).
-    for (let vuelta = 0; vuelta < 6; vuelta++) {
-      const data = await llamarGemini(contents);
-      const cand = data?.candidates?.[0];
-      const parts = cand?.content?.parts ?? [];
-      const fnPart = parts.find((p: any) => p.functionCall);
-      const fnCall = fnPart?.functionCall;
-
-      if (fnCall) {
-        // Gemini pidió una herramienta: ejecutarla con RLS y devolver el resultado.
-        // IMPORTANTE: se reenvía el turno del modelo COMPLETO (todos sus parts tal
-        // cual vinieron), no un functionCall reconstruido a mano. Los modelos
-        // Gemini 3.x incluyen un `thought_signature` en el part de la llamada y
-        // exigen recibirlo de vuelta; reconstruirlo lo perdía y daba error 400.
-        contents.push({ role: "model", parts });
-        const resultado = await ejecutarHerramienta(
-          fnCall.name, fnCall.args ?? {}, userClient,
-        );
-        contents.push({
-          role: "user",
-          parts: [{ functionResponse: { name: fnCall.name, response: { resultado } } }],
-        });
-        continue;
+    // 1) Intentar Gemini. 2) Si agotó cupo (CuotaError) y hay Groq, usar Groq.
+    try {
+      if (!GEMINI_API_KEY) throw new CuotaError("Sin GEMINI_API_KEY");
+      const contents: any[] = [];
+      for (const h of historial.slice(-10)) {
+        contents.push({ role: h.rol === "model" ? "model" : "user", parts: [{ text: String(h.texto ?? "") }] });
       }
-
-      // No pidió herramienta: respuesta final.
-      const texto = parts.map((p: any) => p.text ?? "").join("").trim();
-      return json({ respuesta: texto || "No tengo una respuesta para eso." });
+      contents.push({ role: "user", parts: [{ text: pregunta }] });
+      const respuesta = await conversarGemini(contents, userClient);
+      return json({ respuesta, proveedor: "gemini" });
+    } catch (e) {
+      if (e instanceof CuotaError && GROQ_API_KEY) {
+        const respuesta = await conversarGroq(pregunta, historial, userClient);
+        return json({ respuesta, proveedor: "groq" });
+      }
+      throw e;
     }
-
-    return json({ respuesta: "La consulta fue muy compleja; probá reformularla más simple." });
   } catch (e: any) {
+    if (e instanceof CuotaError) {
+      // Ambos proveedores sin cupo (o no configurados).
+      return json({ error: "El asistente está con mucha demanda en este momento. Probá de nuevo en unos segundos." }, 503);
+    }
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error("Error asistente-ia:", e);
     return json({ error: e.message }, status);
