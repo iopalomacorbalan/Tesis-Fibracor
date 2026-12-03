@@ -84,12 +84,12 @@ const TOOLS = [{
     },
     {
       name: "ver_reportes",
-      description: "Lista los últimos reportes de obra/actuación técnica. Se puede filtrar por tipo (actuacion/avance).",
+      description: "Lista los reportes de obra/actuación técnica, incluyendo qué técnico cargó cada uno. Sirve para analizar quién carga más reportes o quién redacta mejor. Se puede filtrar por tipo.",
       parameters: {
         type: "object",
         properties: {
           tipo: { type: "string", description: "actuacion | avance | todos. Por defecto todos." },
-          limite: { type: "number", description: "Cuántos traer (máx 15). Por defecto 10." },
+          limite: { type: "number", description: "Cuántos traer (máx 50). Por defecto 15. Para contar por técnico, pedí bastantes (ej. 50)." },
         },
       },
     },
@@ -206,11 +206,14 @@ async function ejecutarHerramienta(
 
   if (nombre === "ver_reportes") {
     const tipo = String(args.tipo ?? "todos");
-    const limite = Math.min(Number(args.limite ?? 10) || 10, 15);
-    // Se traen campos internos; NO el nombre del cliente (solo código de obra).
+    // Límite más alto (hasta 50) porque preguntas como "quién carga más reportes"
+    // necesitan ver muchos. Por defecto 15.
+    const limite = Math.min(Number(args.limite ?? 15) || 15, 50);
+    // Se incluye el técnico que cargó el reporte (nombre, no identidad externa).
+    // NO se trae nombre/CUIT del cliente (solo código de obra).
     let q = userClient
       .from("reportes")
-      .select("reporte_id, fecha, tipo, sector, pct_avance, falla_reportada, estado_final, trabajos_realizados, faltantes_urgentes, obra:obras(obra_id, nombre_obra)")
+      .select("reporte_id, fecha, tipo, sector, pct_avance, falla_reportada, estado_final, trabajos_realizados, faltantes_urgentes, obra:obras(obra_id, nombre_obra), tecnico:usuarios!reportes_tecnico_id_fkey(nombre)")
       .order("fecha", { ascending: false })
       .limit(limite);
     if (tipo !== "todos") q = q.eq("tipo", tipo);
