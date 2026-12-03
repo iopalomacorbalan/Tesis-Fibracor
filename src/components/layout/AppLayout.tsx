@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AsistenteChat } from "@/modules/asistente/AsistenteChat";
 import { useAuth } from "@/lib/auth";
 
 export function AppLayout() {
@@ -78,6 +79,9 @@ export function AppLayout() {
           <Outlet />
         </div>
       </main>
+
+      {/* Asistente IA flotante (solo Dirección/Operaciones) */}
+      <AsistenteChat />
     </div>
   );
 }

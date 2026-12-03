@@ -1,0 +1,468 @@
+// Edge Function: asistente-ia
+// Asistente de IA del CRM FIBRACOR — Etapa 1: SOLO LECTURA, datos internos.
+//
+// Seguridad (lo importante):
+//  - Valida el JWT del usuario y su área (solo Direccion/Operaciones por ahora).
+//  - Las herramientas de lectura corren con un cliente creado CON EL JWT DEL
+//    USUARIO (no service role), así la RLS filtra solo. La IA ve únicamente lo
+//    que el usuario puede ver. No se puede engañar al modelo para revelar lo
+//    que la base no le entrega.
+//  - A Gemini se le manda solo texto interno. No se incluyen nombres/CUIT de
+//    clientes (solo códigos internos de obra).
+//  - La API key vive en el secreto GEMINI_API_KEY, nunca en el navegador.
+//
+// Flujo: pregunta -> Gemini decide si usar una herramienta -> la función la
+// ejecuta con RLS -> Gemini arma la respuesta final.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
+
+// Modelos a probar en orden. Se verificó con la API key real cuáles responden:
+// los flash "grandes" (3.6/3.7/3.8/flash-latest) dan 429 por cupo gratuito muy
+// bajo o 503 por saturación; los flash-lite tienen cupo gratis más holgado y
+// responden 200. Por eso van primero los lite. Ante 503/429 se reintenta y cae
+// al siguiente.
+const GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+];
+const urlModelo = (m: string) =>
+  `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
+
+// Áreas que pueden usar el asistente en la Etapa 1.
+const AREAS_PERMITIDAS = ["Direccion", "Operaciones"];
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+// ==============================
+// Herramientas (declaración para Gemini)
+// ==============================
+
+const TOOLS = [{
+  function_declarations: [
+    {
+      name: "buscar_stock",
+      description: "Busca artículos del inventario por descripción, código, SKU o marca. Devuelve cantidades y ubicación.",
+      parameters: {
+        type: "object",
+        properties: {
+          texto: { type: "string", description: "Qué buscar: descripción, código, SKU o marca del artículo." },
+        },
+        required: ["texto"],
+      },
+    },
+    {
+      name: "ver_pendientes",
+      description: "Lista los pendientes/urgentes. Se puede filtrar por estado (abierto/resuelto) y prioridad (urgente/normal).",
+      parameters: {
+        type: "object",
+        properties: {
+          estado: { type: "string", description: "abierto | resuelto | todos. Por defecto abierto." },
+          solo_urgentes: { type: "boolean", description: "true para traer solo los urgentes." },
+        },
+      },
+    },
+    {
+      name: "ver_reportes",
+      description: "Lista los últimos reportes de obra/actuación técnica. Se puede filtrar por tipo (actuacion/avance).",
+      parameters: {
+        type: "object",
+        properties: {
+          tipo: { type: "string", description: "actuacion | avance | todos. Por defecto todos." },
+          limite: { type: "number", description: "Cuántos traer (máx 15). Por defecto 10." },
+        },
+      },
+    },
+    {
+      name: "ver_remitos",
+      description: "Lista remitos de entrega de materiales. Se puede filtrar por código de obra y estado de firma (pendiente/firmado).",
+      parameters: {
+        type: "object",
+        properties: {
+          obra: { type: "string", description: "Código de obra (ej. OB-0012) para filtrar. Opcional." },
+          firma: { type: "string", description: "pendiente | firmado | todos. Por defecto todos." },
+          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
+        },
+      },
+    },
+    {
+      name: "ver_presupuestos",
+      description: "Lista presupuestos/cotizaciones. Se puede filtrar por estado (borrador/enviado/aprobado/rechazado). No incluye nombre del cliente, solo el código.",
+      parameters: {
+        type: "object",
+        properties: {
+          estado: { type: "string", description: "Estado del presupuesto. Opcional (todos por defecto)." },
+          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
+        },
+      },
+    },
+    {
+      name: "ver_obras",
+      description: "Lista obras/proyectos. Se puede filtrar por estado (ej. en_curso, finalizada) y por código de obra. No incluye nombre del cliente.",
+      parameters: {
+        type: "object",
+        properties: {
+          estado: { type: "string", description: "Estado de la obra. Opcional." },
+          obra: { type: "string", description: "Código de obra para ver una en particular. Opcional." },
+          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 15." },
+        },
+      },
+    },
+    {
+      name: "ver_compras",
+      description: "Lista órdenes de compra a proveedores. Se puede filtrar por estado (solicitada/aprobada/recibida) y por código de obra.",
+      parameters: {
+        type: "object",
+        properties: {
+          estado: { type: "string", description: "Estado de la compra. Opcional." },
+          obra: { type: "string", description: "Código de obra para filtrar. Opcional." },
+          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
+        },
+      },
+    },
+    {
+      name: "ver_costos_obra",
+      description: "Lista los costos cargados a una obra (materiales, mano de obra, extras). Útil para ver gastos y márgenes. Requiere el código de obra.",
+      parameters: {
+        type: "object",
+        properties: {
+          obra: { type: "string", description: "Código de obra (ej. OB-0012). Obligatorio." },
+          limite: { type: "number", description: "Cuántos traer (máx 30). Por defecto 20." },
+        },
+        required: ["obra"],
+      },
+    },
+    {
+      name: "ver_proveedores",
+      description: "Busca proveedores por nombre o rubro. Devuelve datos de contacto internos.",
+      parameters: {
+        type: "object",
+        properties: {
+          texto: { type: "string", description: "Nombre o rubro del proveedor a buscar. Opcional (lista todos si se omite)." },
+          limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 15." },
+        },
+      },
+    },
+  ],
+}];
+
+// ==============================
+// Ejecución de herramientas (CON RLS del usuario)
+// ==============================
+
+async function ejecutarHerramienta(
+  nombre: string,
+  args: Record<string, unknown>,
+  userClient: ReturnType<typeof createClient>,
+): Promise<unknown> {
+  if (nombre === "buscar_stock") {
+    const texto = String(args.texto ?? "").trim();
+    if (!texto) return { error: "Falta el texto a buscar." };
+    const { data, error } = await userClient
+      .from("inventario")
+      .select("item_id, descripcion, marca, sku, unidad, stock_disponible, stock_en_obra, stock_minimo, ubicacion_fisica")
+      .eq("activo", true)
+      .or(`descripcion.ilike.%${texto}%,item_id.ilike.%${texto}%,sku.ilike.%${texto}%,marca.ilike.%${texto}%,codigo_barras.ilike.%${texto}%`)
+      .order("descripcion")
+      .limit(15);
+    if (error) return { error: error.message };
+    return { resultados: data ?? [] };
+  }
+
+  if (nombre === "ver_pendientes") {
+    const estado = String(args.estado ?? "abierto");
+    const soloUrgentes = args.solo_urgentes === true;
+    let q = userClient
+      .from("pendientes")
+      .select("tipo_pedido, descripcion, prioridad, estado, vence_el, obra:obras(obra_id, nombre_obra), responsable:usuarios!pendientes_responsable_id_fkey(nombre)")
+      .order("vence_el", { ascending: true, nullsFirst: false })
+      .limit(30);
+    if (estado !== "todos") q = q.eq("estado", estado);
+    if (soloUrgentes) q = q.eq("prioridad", "urgente");
+    const { data, error } = await q;
+    if (error) return { error: error.message };
+    return { pendientes: data ?? [] };
+  }
+
+  if (nombre === "ver_reportes") {
+    const tipo = String(args.tipo ?? "todos");
+    const limite = Math.min(Number(args.limite ?? 10) || 10, 15);
+    // Se traen campos internos; NO el nombre del cliente (solo código de obra).
+    let q = userClient
+      .from("reportes")
+      .select("reporte_id, fecha, tipo, sector, pct_avance, falla_reportada, estado_final, trabajos_realizados, faltantes_urgentes, obra:obras(obra_id, nombre_obra)")
+      .order("fecha", { ascending: false })
+      .limit(limite);
+    if (tipo !== "todos") q = q.eq("tipo", tipo);
+    const { data, error } = await q;
+    if (error) return { error: error.message };
+    return { reportes: data ?? [] };
+  }
+
+  if (nombre === "ver_remitos") {
+    const obra = String(args.obra ?? "").trim();
+    const firma = String(args.firma ?? "todos");
+    const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
+    // Solo código de obra; NO nombre/CUIT del cliente.
+    // Si se filtra por obra, se usa inner join (obras!inner) para que el filtro
+    // sobre la tabla embebida realmente aplique.
+    const relObra = obra ? "obra:obras!inner(obra_id, nombre_obra)" : "obra:obras(obra_id, nombre_obra)";
+    let q = userClient
+      .from("remitos")
+      .select(`remito_id, fecha, firma_estado, facturacion_estado, recibido_por, observaciones, ${relObra}`)
+      .order("fecha", { ascending: false })
+      .limit(limite);
+    if (obra) q = q.eq("obras.obra_id", obra);
+    if (firma !== "todos") q = q.eq("firma_estado", firma);
+    const { data, error } = await q;
+    if (error) return { error: error.message };
+    return { remitos: data ?? [] };
+  }
+
+  if (nombre === "ver_presupuestos") {
+    const estado = String(args.estado ?? "todos");
+    const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
+    // Sin nombre/CUIT del cliente: solo código de presupuesto y de obra.
+    let q = userClient
+      .from("presupuestos")
+      .select("presupuesto_id, fecha, estado, moneda, validez_dias, observaciones, obra:obras(obra_id, nombre_obra)")
+      .order("fecha", { ascending: false })
+      .limit(limite);
+    if (estado !== "todos") q = q.eq("estado", estado);
+    const { data, error } = await q;
+    if (error) return { error: error.message };
+    return { presupuestos: data ?? [] };
+  }
+
+  if (nombre === "ver_obras") {
+    const estado = String(args.estado ?? "todos");
+    const obra = String(args.obra ?? "").trim();
+    const limite = Math.min(Number(args.limite ?? 15) || 15, 20);
+    // Sin cliente: solo código, nombre de obra, sitio, fechas y estado.
+    let q = userClient
+      .from("obras")
+      .select("obra_id, nombre_obra, sitio, estado, fecha_inicio_est, fecha_fin_est, fecha_inicio_real, fecha_fin_real, observaciones")
+      .order("fecha_inicio_est", { ascending: false, nullsFirst: false })
+      .limit(limite);
+    if (estado !== "todos") q = q.eq("estado", estado);
+    if (obra) q = q.eq("obra_id", obra);
+    const { data, error } = await q;
+    if (error) return { error: error.message };
+    return { obras: data ?? [] };
+  }
+
+  if (nombre === "ver_compras") {
+    const estado = String(args.estado ?? "todos");
+    const obra = String(args.obra ?? "").trim();
+    const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
+    const relObraC = obra ? "obra:obras!inner(obra_id, nombre_obra)" : "obra:obras(obra_id, nombre_obra)";
+    let q = userClient
+      .from("compras")
+      .select(`compra_id, fecha_solicitud, fecha_aprobacion, fecha_recepcion, estado, total_estimado, moneda, observaciones, ${relObraC}, proveedor:proveedores(proveedor_id, nombre)`)
+      .order("fecha_solicitud", { ascending: false, nullsFirst: false })
+      .limit(limite);
+    if (estado !== "todos") q = q.eq("estado", estado);
+    if (obra) q = q.eq("obras.obra_id", obra);
+    const { data, error } = await q;
+    if (error) return { error: error.message };
+    return { compras: data ?? [] };
+  }
+
+  if (nombre === "ver_costos_obra") {
+    const obra = String(args.obra ?? "").trim();
+    if (!obra) return { error: "Falta el código de obra." };
+    const limite = Math.min(Number(args.limite ?? 20) || 20, 30);
+    // Buscar la obra por código para obtener su id.
+    const { data: obraRow, error: eObra } = await userClient
+      .from("obras").select("id, obra_id, nombre_obra").eq("obra_id", obra).maybeSingle();
+    if (eObra) return { error: eObra.message };
+    if (!obraRow) return { error: `No encontré la obra ${obra} (o no tenés acceso).` };
+    const { data, error } = await userClient
+      .from("costos_obra")
+      .select("concepto, monto, fecha, observaciones")
+      .eq("obra_id", (obraRow as any).id)
+      .order("fecha", { ascending: false })
+      .limit(limite);
+    if (error) return { error: error.message };
+    return { obra: obra, costos: data ?? [] };
+  }
+
+  if (nombre === "ver_proveedores") {
+    const texto = String(args.texto ?? "").trim();
+    const limite = Math.min(Number(args.limite ?? 15) || 15, 20);
+    let q = userClient
+      .from("proveedores")
+      .select("proveedor_id, nombre, rubros, contacto, email, telefono")
+      .eq("activo", true)
+      .order("nombre")
+      .limit(limite);
+    if (texto) q = q.or(`nombre.ilike.%${texto}%,rubros.ilike.%${texto}%`);
+    const { data, error } = await q;
+    if (error) return { error: error.message };
+    return { proveedores: data ?? [] };
+  }
+
+  return { error: `Herramienta desconocida: ${nombre}` };
+}
+
+// ==============================
+// Gemini
+// ==============================
+
+const SYSTEM_PROMPT = `Sos el asistente interno del CRM de FIBRACOR (telecomunicaciones, Córdoba, Argentina).
+Ayudás a Dirección y Operaciones a consultar datos internos. Podés leer: stock/inventario,
+pendientes/urgentes, reportes de obra, remitos, presupuestos, obras, órdenes de compra,
+costos por obra y proveedores. Para filtrar por una obra usá su código (ej. OB-0012).
+Reglas:
+- Respondé en español rioplatense, claro y breve.
+- Usá SIEMPRE las herramientas para traer datos reales; nunca inventes cantidades, nombres ni cifras.
+- Si una herramienta no devuelve resultados, decilo con naturalidad.
+- No menciones datos de clientes externos (nombres, CUIT): trabajás con códigos internos de obra.
+- Si te piden crear, modificar o borrar algo, aclarás que por ahora solo podés consultar (lectura).
+- Si la pregunta no es sobre el CRM, respondé que solo ayudás con datos internos de FIBRACOR.`;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function llamarGemini(contents: any[]): Promise<any> {
+  const cuerpo = JSON.stringify({
+    system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents,
+    tools: TOOLS,
+  });
+
+  let ultimoDetalle = "";
+  let ultimoStatus = 0;
+
+  // Por cada modelo, hasta 3 intentos ante saturación (503) o límite (429).
+  for (const modelo of GEMINI_MODELS) {
+    for (let intento = 0; intento < 3; intento++) {
+      const resp = await fetch(`${urlModelo(modelo)}?key=${GEMINI_API_KEY}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: cuerpo,
+      });
+      if (resp.ok) return await resp.json();
+
+      ultimoStatus = resp.status;
+      ultimoDetalle = (await resp.text()).slice(0, 300);
+
+      // 503 (saturado) o 429 (límite): esperar y reintentar.
+      if (resp.status === 503 || resp.status === 429) {
+        await sleep(600 * (intento + 1)); // 0.6s, 1.2s, 1.8s
+        continue;
+      }
+      // Otro error (400, 404, etc.): no insistir con este modelo.
+      break;
+    }
+    // Pasar al modelo de respaldo.
+  }
+
+  if (ultimoStatus === 503 || ultimoStatus === 429) {
+    throw new HttpError(503, "El asistente está con mucha demanda en este momento. Probá de nuevo en unos segundos.");
+  }
+  throw new HttpError(502, `Error de Gemini (${ultimoStatus}): ${ultimoDetalle}`);
+}
+
+// ==============================
+// Handler
+// ==============================
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  try {
+    if (!GEMINI_API_KEY) {
+      throw new HttpError(500, "Falta configurar GEMINI_API_KEY en los secretos de Supabase.");
+    }
+
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    if (!jwt) throw new HttpError(401, "Falta sesión.");
+
+    // Cliente CON LA IDENTIDAD DEL USUARIO: las lecturas respetan la RLS.
+    const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    const { data: { user }, error: errUser } = await userClient.auth.getUser(jwt);
+    if (errUser || !user) throw new HttpError(401, "Sesión inválida.");
+
+    const { data: perfil } = await userClient
+      .from("usuarios").select("area, activo").eq("id", user.id).single();
+    if (!perfil?.activo || !AREAS_PERMITIDAS.includes((perfil as any).area)) {
+      throw new HttpError(403, "El asistente está disponible por ahora solo para Dirección y Operaciones.");
+    }
+
+    const body = await req.json();
+    const pregunta = String(body.pregunta ?? "").trim();
+    if (!pregunta) throw new HttpError(400, "Falta la pregunta.");
+    // Historial opcional [{ rol: "user"|"model", texto }]
+    const historial = Array.isArray(body.historial) ? body.historial : [];
+
+    // Armar contents con el historial + la pregunta nueva
+    const contents: any[] = [];
+    for (const h of historial.slice(-10)) {
+      const rol = h.rol === "model" ? "model" : "user";
+      contents.push({ role: rol, parts: [{ text: String(h.texto ?? "") }] });
+    }
+    contents.push({ role: "user", parts: [{ text: pregunta }] });
+
+    // Bucle de herramientas (máx 6 vueltas: con más herramientas, una consulta
+    // puede encadenar varias llamadas antes de responder).
+    for (let vuelta = 0; vuelta < 6; vuelta++) {
+      const data = await llamarGemini(contents);
+      const cand = data?.candidates?.[0];
+      const parts = cand?.content?.parts ?? [];
+      const fnPart = parts.find((p: any) => p.functionCall);
+      const fnCall = fnPart?.functionCall;
+
+      if (fnCall) {
+        // Gemini pidió una herramienta: ejecutarla con RLS y devolver el resultado.
+        // IMPORTANTE: se reenvía el turno del modelo COMPLETO (todos sus parts tal
+        // cual vinieron), no un functionCall reconstruido a mano. Los modelos
+        // Gemini 3.x incluyen un `thought_signature` en el part de la llamada y
+        // exigen recibirlo de vuelta; reconstruirlo lo perdía y daba error 400.
+        contents.push({ role: "model", parts });
+        const resultado = await ejecutarHerramienta(
+          fnCall.name, fnCall.args ?? {}, userClient,
+        );
+        contents.push({
+          role: "user",
+          parts: [{ functionResponse: { name: fnCall.name, response: { resultado } } }],
+        });
+        continue;
+      }
+
+      // No pidió herramienta: respuesta final.
+      const texto = parts.map((p: any) => p.text ?? "").join("").trim();
+      return json({ respuesta: texto || "No tengo una respuesta para eso." });
+    }
+
+    return json({ respuesta: "La consulta fue muy compleja; probá reformularla más simple." });
+  } catch (e: any) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error("Error asistente-ia:", e);
+    return json({ error: e.message }, status);
+  }
+});
