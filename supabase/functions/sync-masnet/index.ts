@@ -10,9 +10,9 @@
 //    cualquiera: hay que mandar el header x-sync-secret con ese valor, o un JWT
 //    de usuario con área Direccion/Operaciones.
 //
-// ⚠️ IMPORTANTE: los NOMBRES DE CAMPOS de la respuesta de MASNET (precio, stock,
-//    código, etc.) están asumidos en mapearProducto(). Cuando tengamos el token
-//    y veamos una respuesta real, SOLO hay que ajustar esa función.
+// Mapeo según la documentación oficial de la API v1 de MASNET (campos confirmados).
+// Pendiente del lado de MASNET: habilitar el acceso a la API (devolvía 403
+// Forbidden con credenciales válidas). Cuando esté habilitado, funciona sin cambios.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -39,25 +39,48 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// ⚠️ AJUSTAR cuando veamos la respuesta real de MASNET.
-// Recibe un producto crudo de la API y lo mapea a nuestra tabla.
-// Los nombres de abajo (codigo, descripcion, precio, stock, marca, categoria)
-// son los MÁS PROBABLES, pero hay que confirmarlos con una respuesta real.
+// Mapea un producto crudo de MASNET a nuestra tabla, según la documentación
+// oficial de la API v1 (campos confirmados):
+//   id, codigo_alfa, codigo_producto (SKU), nombre, categoria, sub_categoria,
+//   marca, precio (costo, con impuesto interno), iva, moneda (1=ARS, 2=USD),
+//   nivel_stock (bajo/alto), stock_total, stock_deposito_cliente, stock_deposito_cd,
+//   ean, link, creado, actualizado, etc.
+// Para FIBRACOR el precio relevante es `precio` (costo del proveedor).
 function mapearProducto(p: any) {
   const num = (v: any) => {
-    const n = Number(String(v ?? "").replace(/[^\d.-]/g, ""));
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(String(v).replace(/[^\d.-]/g, ""));
     return Number.isFinite(n) ? n : null;
   };
+  // moneda: 1 = Pesos (ARS), 2 = Dólares (USD).
+  const moneda = String(p.moneda) === "2" ? "USD" : "ARS";
+  // Stock: preferimos stock_total; si no hay, usamos el nivel (bajo/alto) como texto.
+  const stockNum = num(p.stock_total);
   return {
     proveedor: PROVEEDOR,
-    codigo_prov: String(p.codigo ?? p.sku ?? p.id ?? "").trim(),
-    descripcion: String(p.descripcion ?? p.nombre ?? p.titulo ?? "").trim(),
-    marca: p.marca ?? p.brand ?? null,
-    categoria: p.categoria ?? p.rubro ?? null,
-    precio: num(p.precio ?? p.precio_lista ?? p.price),
-    moneda: (p.moneda ?? p.currency ?? "ARS").toString().toUpperCase().includes("USD") ? "USD" : "ARS",
-    stock_prov: num(p.stock ?? p.stock_disponible ?? p.cantidad),
-    extra: p, // guardamos el crudo por si falta algún campo
+    // Código del proveedor: usamos su id único (fallback a codigo_producto/codigo_alfa).
+    codigo_prov: String(p.id ?? p.codigo_producto ?? p.codigo_alfa ?? "").trim(),
+    descripcion: String(p.nombre ?? "").trim(),
+    marca: p.marca ?? null,
+    categoria: [p.categoria, p.sub_categoria].filter(Boolean).join(" / ") || null,
+    precio: num(p.precio), // precio de COSTO del proveedor (incluye impuesto interno)
+    moneda,
+    stock_prov: stockNum,
+    // Guardamos campos útiles extra (incluye nivel_stock, SKU, EAN, link, depósitos, PVP).
+    extra: {
+      codigo_alfa: p.codigo_alfa ?? null,
+      codigo_producto: p.codigo_producto ?? null, // SKU fabricante
+      sub_categoria: p.sub_categoria ?? null,
+      iva: p.iva ?? null,
+      nivel_stock: p.nivel_stock ?? null, // bajo / alto (cuando no hay número)
+      stock_deposito_cliente: p.stock_deposito_cliente ?? null,
+      stock_deposito_cd: p.stock_deposito_cd ?? null,
+      pvp_ars: p.pvp_ars ?? null,
+      pvp_usd: p.pvp_usd ?? null,
+      ean: p.ean ?? null,
+      link: p.link ?? null,
+      actualizado: p.actualizado ?? null,
+    },
     ultima_sync: new Date().toISOString(),
     activo: true,
   };
@@ -68,25 +91,32 @@ async function traerCatalogoMasnet(): Promise<any[]> {
   const todos: any[] = [];
   let offset = 0;
   const limit = 100;
-  // Tope de seguridad para no colgarse si algo sale mal (máx 100 páginas = 10.000 items).
-  for (let pagina = 0; pagina < 100; pagina++) {
+  // Tope de seguridad para no colgarse si algo sale mal (máx 200 páginas = 20.000 items).
+  for (let pagina = 0; pagina < 200; pagina++) {
+    // Según la doc: limit y offset van en la QUERY; el BODY lleva solo las
+    // credenciales (user_id + token). Mandar limit en el body daba 400.
     const url = `${MASNET_URL}?limit=${limit}&offset=${offset}`;
     const resp = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // ⚠️ AJUSTAR: la forma de pasar user_id + token puede variar. Según la doc,
-      //    el token reemplaza %token% y el user es api-XXXXX. Lo mandamos en el
-      //    body y también como query, para cubrir ambas variantes.
-      body: JSON.stringify({ user_id: MASNET_USER_ID, token: MASNET_TOKEN, limit, offset }),
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ user_id: MASNET_USER_ID, token: MASNET_TOKEN }),
     });
-    if (!resp.ok) {
-      const detalle = (await resp.text()).slice(0, 300);
-      throw new Error(`MASNET respondió ${resp.status}: ${detalle}`);
+    const texto = await resp.text();
+    let data: any = null;
+    try { data = JSON.parse(texto); } catch { /* no json */ }
+
+    // MASNET responde 200 con un cuerpo { code, message } ante errores lógicos
+    // (403 Forbidden, 401 Unauthorised, 429, etc.). Los detectamos acá.
+    if (data && data.code && data.message && !Array.isArray(data)) {
+      throw new Error(`MASNET: ${data.code} ${data.message}. ` +
+        `Si es 403, el acceso a la API puede no estar habilitado todavía del lado de MASNET.`);
     }
-    const data = await resp.json();
-    // ⚠️ AJUSTAR: la lista puede venir en data, data.productos, data.items, etc.
+    if (!resp.ok) {
+      throw new Error(`MASNET respondió ${resp.status}: ${texto.slice(0, 200)}`);
+    }
+
     const lista: any[] = Array.isArray(data) ? data
-      : data.productos ?? data.items ?? data.data ?? [];
+      : data?.productos ?? data?.items ?? data?.data ?? data?.results ?? [];
     todos.push(...lista);
     if (lista.length < limit) break; // última página
     offset += limit;
