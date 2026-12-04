@@ -12,35 +12,43 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { BuscadorProductos } from "@/components/ui/buscador-productos";
-import { useCrearCompra } from "./useCompras";
+import { useCrearCompra, useEditarCompra } from "./useCompras";
 import { useProveedores } from "@/modules/crm/proveedores/useProveedores";
 import { useObras } from "@/modules/obras/useObras";
 import { useInventario } from "@/modules/stock/useInventario";
 import { useAuth } from "@/lib/auth";
 import { puedeVerPreciosEnOC } from "@/lib/permissions";
 import { formatCurrency } from "@/lib/utils";
+import type { CompraConRelaciones } from "@/types/database";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // Si viene, el diálogo trabaja en modo EDICIÓN de esa OC.
+  compra?: CompraConRelaciones | null;
 }
 
 type Fila = {
   _key: string;
+  compra_item_id?: string | null;  // id del compra_item existente (modo edición)
   item_id: string | null;   // null = manual
   descripcion: string;
   manual: boolean;
   cantidad: number;
   precio: number;
+  recibido?: number;        // cantidad ya recibida (modo edición), para resguardo
 };
 
-export function CompraDialog({ open, onOpenChange }: Props) {
+export function CompraDialog({ open, onOpenChange, compra }: Props) {
   const { profile } = useAuth();
   const verPrecios = puedeVerPreciosEnOC(profile?.area);
   const { data: proveedores = [] } = useProveedores();
   const { data: obras = [] } = useObras();
   const { data: items = [] } = useInventario();
   const crear = useCrearCompra();
+  const editar = useEditarCompra();
+  const esEdicion = !!compra;
+  const guardando = crear.isPending || editar.isPending;
 
   const [proveedorId, setProveedorId] = useState<string | null>(null);
   const [obraId, setObraId] = useState<string | null>(null);
@@ -50,11 +58,29 @@ export function CompraDialog({ open, onOpenChange }: Props) {
   const [filas, setFilas] = useState<Fila[]>([]);
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    if (compra) {
+      // Modo edición: precargar desde la OC.
+      setProveedorId(compra.proveedor_id ?? null);
+      setObraId(compra.obra_id ?? null);
+      setMoneda(((compra.moneda ?? "ARS") as "ARS" | "USD"));
+      setTc(compra.tc_billete != null ? String(compra.tc_billete) : "");
+      setObservaciones(compra.observaciones ?? "");
+      setFilas((compra.items ?? []).map((it: any) => ({
+        _key: crypto.randomUUID(),
+        compra_item_id: it.id,
+        item_id: it.item_id ?? null,
+        descripcion: it.descripcion ?? it.item?.descripcion ?? "",
+        manual: !it.item_id,
+        cantidad: Number(it.cantidad_solicitada) || 0,
+        precio: Number(it.precio_unitario) || 0,
+        recibido: Number(it.cantidad_recibida) || 0,
+      })));
+    } else {
       setProveedorId(null); setObraId(null); setMoneda("ARS"); setTc("");
       setObservaciones(""); setFilas([]);
     }
-  }, [open]);
+  }, [open, compra]);
 
   const obrasActivas = obras.filter(o => ["Pendiente OIO", "En ejecucion"].includes(o.estado));
 
@@ -82,7 +108,14 @@ export function CompraDialog({ open, onOpenChange }: Props) {
 
   const setFila = (key: string, patch: Partial<Fila>) =>
     setFilas(prev => prev.map(f => f._key === key ? { ...f, ...patch } : f));
-  const quitarFila = (key: string) => setFilas(prev => prev.filter(f => f._key !== key));
+  const quitarFila = (key: string) => {
+    const f = filas.find(x => x._key === key);
+    if (f && (f.recibido ?? 0) > 0) {
+      toast.error(`No podés quitar "${f.descripcion}": ya tiene ${f.recibido} recibido.`);
+      return;
+    }
+    setFilas(prev => prev.filter(f => f._key !== key));
+  };
 
   const filasValidas = filas.filter(f => (f.item_id || f.descripcion.trim()) && f.cantidad > 0);
   const total = useMemo(
@@ -99,34 +132,61 @@ export function CompraDialog({ open, onOpenChange }: Props) {
     if (filas.some(f => f.manual && !f.descripcion.trim())) {
       toast.error("Hay ítems manuales sin descripción"); return;
     }
+    // Resguardo en edición: no bajar una cantidad por debajo de lo ya recibido.
+    const malRecibido = filasValidas.find(f => (f.recibido ?? 0) > 0 && f.cantidad < (f.recibido ?? 0));
+    if (malRecibido) {
+      toast.error(`"${malRecibido.descripcion}" ya tiene ${malRecibido.recibido} recibido; la cantidad no puede ser menor.`);
+      return;
+    }
     try {
-      const oc = await crear.mutateAsync({
-        proveedor_id: proveedorId, obra_id: obraId, moneda, tc_billete: tcNum,
-        observaciones: observaciones || null,
-        items: filasValidas.map(f => ({
-          item_id: f.item_id, descripcion: f.descripcion,
-          cantidad_solicitada: f.cantidad, precio_unitario: f.precio,
-        })),
-      });
-      toast.success(`Orden ${oc.compra_id} creada`);
+      if (esEdicion && compra) {
+        await editar.mutateAsync({
+          id: compra.id,
+          proveedor_id: proveedorId, obra_id: obraId, moneda, tc_billete: tcNum,
+          observaciones: observaciones || null,
+          items: filasValidas.map(f => ({
+            id: f.compra_item_id ?? null,
+            item_id: f.item_id, descripcion: f.descripcion,
+            cantidad_solicitada: f.cantidad, precio_unitario: f.precio,
+          })),
+        });
+        toast.success(`Orden ${compra.compra_id} actualizada`);
+      } else {
+        const oc = await crear.mutateAsync({
+          proveedor_id: proveedorId, obra_id: obraId, moneda, tc_billete: tcNum,
+          observaciones: observaciones || null,
+          items: filasValidas.map(f => ({
+            item_id: f.item_id, descripcion: f.descripcion,
+            cantidad_solicitada: f.cantidad, precio_unitario: f.precio,
+          })),
+        });
+        toast.success(`Orden ${oc.compra_id} creada`);
+      }
       onOpenChange(false);
     } catch (e: any) {
       toast.error("Error: " + e.message);
     }
   };
 
-  const invOptions = useMemo(() => items.map(it => ({
-    value: it.id,
-    label: it.descripcion,
-    searchText: `${it.item_id}${(it as any).numero_serie ? ` · S/N ${(it as any).numero_serie}` : ""}`,
-    hint: `${it.stock_disponible} disp.`,
-  })), [items]);
+  const invOptions = useMemo(() => items.map(it => {
+    const sku = (it as any).sku ? `SKU ${(it as any).sku}` : "";
+    const marca = (it as any).marca ? String((it as any).marca) : "";
+    const serie = (it as any).numero_serie ? `S/N ${(it as any).numero_serie}` : "";
+    // searchText junta todo lo buscable: código interno, SKU, marca y serie.
+    const partes = [it.item_id, sku, marca, serie].filter(Boolean);
+    return {
+      value: it.id,
+      label: it.descripcion,
+      searchText: partes.join(" · "),
+      hint: `${it.stock_disponible} disp.`,
+    };
+  }), [items]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] sm:w-auto max-w-[min(60rem,calc(100vw-2rem))] max-h-[92vh] overflow-y-auto overflow-x-hidden sm:p-6">
         <DialogHeader>
-          <DialogTitle>Nueva orden de compra</DialogTitle>
+          <DialogTitle>{esEdicion ? `Editar orden ${compra?.compra_id}` : "Nueva orden de compra"}</DialogTitle>
           <DialogDescription>Buscá productos arriba; se agregan a la lista de abajo.</DialogDescription>
         </DialogHeader>
 
@@ -212,7 +272,12 @@ export function CompraDialog({ open, onOpenChange }: Props) {
                             value={f.descripcion}
                             onChange={(e) => setFila(f._key, { descripcion: e.target.value })} />
                         ) : (
-                          <span className="text-sm truncate flex-1">{f.descripcion}</span>
+                          <span className="text-sm truncate flex-1">
+                            {f.descripcion}
+                            {(f.recibido ?? 0) > 0 && (
+                              <span className="ml-1 text-[10px] text-success">· {f.recibido} recibido</span>
+                            )}
+                          </span>
                         )}
                       </div>
 
@@ -275,9 +340,9 @@ export function CompraDialog({ open, onOpenChange }: Props) {
 
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-            <Button type="submit" disabled={crear.isPending}>
-              {crear.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              Crear OC
+            <Button type="submit" disabled={guardando}>
+              {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
+              {esEdicion ? "Guardar cambios" : "Crear OC"}
             </Button>
           </DialogFooter>
         </form>
