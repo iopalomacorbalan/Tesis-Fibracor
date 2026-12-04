@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Plus, Search, ShoppingCart, AlertCircle, Briefcase,
-  CheckCircle, Clock, Package, X, FileDown, Eye,
+  CheckCircle, Clock, Package, X, FileDown, Eye, Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ export default function ComprasPage() {
   const [search, setSearch] = useState("");
   const [filtro, setFiltro] = useState<string>("activas");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editarOC, setEditarOC] = useState<CompraConRelaciones | null>(null);
   const [recibirOC, setRecibirOC] = useState<CompraConRelaciones | null>(null);
   const [exportarOC, setExportarOC] = useState<CompraConRelaciones | null>(null);
   const [verCompra, setVerCompra] = useState<CompraConRelaciones | null>(null);
@@ -211,6 +212,7 @@ export default function ComprasPage() {
                   onRecibir={() => setRecibirOC(c)}
                   onExportar={() => setExportarOC(c)}
                   onVer={() => setVerCompra(c)}
+                  onEditar={() => setEditarOC(c)}
                   onCancelar={() => handleCancelar(c)}
                 />
               ))}
@@ -224,6 +226,11 @@ export default function ComprasPage() {
       </Tabs>
 
       <CompraDialog open={dialogOpen} onOpenChange={setDialogOpen} />
+      <CompraDialog
+        open={!!editarOC}
+        onOpenChange={(o) => !o && setEditarOC(null)}
+        compra={editarOC}
+      />
       <RecibirCompraDialog
         open={!!recibirOC}
         onOpenChange={(o) => !o && setRecibirOC(null)}
@@ -273,7 +280,7 @@ function StatCard({
 }
 
 function CompraCard({
-  compra, puedeAprobar, puedeRecibir, verPrecios, onAprobar, onRecibir, onExportar, onVer, onCancelar,
+  compra, puedeAprobar, puedeRecibir, verPrecios, onAprobar, onRecibir, onExportar, onVer, onEditar, onCancelar,
 }: {
   compra: CompraConRelaciones;
   puedeAprobar: boolean;
@@ -283,6 +290,7 @@ function CompraCard({
   onRecibir: () => void;
   onExportar: () => void;
   onVer: () => void;
+  onEditar: () => void;
   onCancelar: () => void;
 }) {
   const info = ESTADO_INFO[compra.estado];
@@ -346,6 +354,12 @@ function CompraCard({
             <Button size="sm" variant="ghost" onClick={onExportar} title="Exportar PDF">
               <FileDown className="h-3.5 w-3.5" /> PDF
             </Button>
+            {puedeAprobar && compra.estado !== "Cancelada" && compra.estado !== "Rechazada" && (
+              <Button size="sm" variant="ghost" onClick={onEditar} title="Editar OC">
+                <Pencil className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Editar</span>
+              </Button>
+            )}
             {compra.estado === "Solicitada" && puedeAprobar && (
               <Button size="sm" variant="success" onClick={onAprobar}>
                 <CheckCircle className="h-3.5 w-3.5" /> Aprobar

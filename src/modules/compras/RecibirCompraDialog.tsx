@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { useRecibirItemCompra } from "./useCompras";
+import { useRecibirItemCompra, useRecibirCompraCompleta } from "./useCompras";
 import { cn } from "@/lib/utils";
 import type { CompraConRelaciones } from "@/types/database";
 
@@ -19,6 +19,7 @@ interface Props {
 
 export function RecibirCompraDialog({ open, onOpenChange, compra }: Props) {
   const recibir = useRecibirItemCompra();
+  const recibirTodo = useRecibirCompraCompleta();
   // Map item_id (compra_item.id) -> cantidad a recibir en este momento
   const [cantidades, setCantidades] = useState<Record<string, number>>({});
   const [procesando, setProcesando] = useState<string | null>(null);
@@ -35,6 +36,21 @@ export function RecibirCompraDialog({ open, onOpenChange, compra }: Props) {
   }, [open, compra]);
 
   if (!compra) return null;
+
+  // ¿Quedan ítems pendientes (con item de inventario) para recibir?
+  const hayPendientes = (compra.items ?? []).some(
+    (it) => (it.cantidad_solicitada - it.cantidad_recibida) > 0 && it.item_id
+  );
+
+  const handleRecibirTodo = async () => {
+    try {
+      const n = await recibirTodo.mutateAsync(compra);
+      toast.success(`Recibidos ${n} ítem(s) — OC completa`);
+      onOpenChange(false);
+    } catch (e: any) {
+      toast.error("Error: " + e.message);
+    }
+  };
 
   const handleRecibirItem = async (itemId: string) => {
     const item = compra.items?.find(it => it.id === itemId);
@@ -135,8 +151,16 @@ export function RecibirCompraDialog({ open, onOpenChange, compra }: Props) {
           })}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cerrar</Button>
+          {hayPendientes && (
+            <Button variant="success" onClick={handleRecibirTodo} disabled={recibirTodo.isPending}>
+              {recibirTodo.isPending
+                ? <Loader2 className="h-4 w-4 animate-spin" />
+                : <CheckCircle className="h-4 w-4" />}
+              Recibir todo
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

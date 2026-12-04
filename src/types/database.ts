@@ -234,6 +234,7 @@ export interface Compra {
   aprobador_id: string | null;
   total_estimado: number | null;
   moneda: "ARS" | "USD";
+  tc_billete?: number | null;
   observaciones: string | null;
   created_at: string;
   updated_at: string;

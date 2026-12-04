@@ -99,58 +99,60 @@ const DEFS = [
   },
   {
     name: "ver_remitos",
-    description: "Lista remitos de entrega de materiales. Se puede filtrar por código de obra y estado de firma (pendiente/firmado).",
+    description: "Lista remitos de entrega de materiales. El filtro de obra acepta parte del código o del nombre de la obra (no hace falta el código exacto).",
     parameters: {
       type: "object",
       properties: {
-        obra: { type: "string", description: "Código de obra (ej. OB-0012) para filtrar. Opcional." },
-        firma: { type: "string", description: "pendiente | firmado | todos. Por defecto todos." },
+        obra: { type: "string", description: "Parte del código (ej. OB-0012) o del nombre de la obra. Opcional." },
+        firma: { type: "string", description: "pendiente | firmado | todos. Coincidencia parcial. Por defecto todos." },
         limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
     },
   },
   {
     name: "ver_presupuestos",
-    description: "Lista presupuestos/cotizaciones. Se puede filtrar por estado (borrador/enviado/aprobado/rechazado). No incluye nombre del cliente, solo el código.",
+    description: "Lista presupuestos/cotizaciones. Filtros por estado (coincidencia parcial: borrador/enviado/aprobado/rechazado) y por obra (parte del código o nombre). No incluye nombre del cliente, solo el código.",
     parameters: {
       type: "object",
       properties: {
-        estado: { type: "string", description: "Estado del presupuesto. Opcional (todos por defecto)." },
+        estado: { type: "string", description: "Estado o parte de él. Opcional (todos por defecto)." },
+        obra: { type: "string", description: "Parte del código o nombre de la obra. Opcional." },
         limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
     },
   },
   {
     name: "ver_obras",
-    description: "Lista obras/proyectos. Se puede filtrar por estado (ej. en_curso, finalizada) y por código de obra. No incluye nombre del cliente.",
+    description: "Lista obras/proyectos. Filtros por estado (coincidencia parcial) y por obra (parte del código O del nombre). No incluye nombre del cliente.",
     parameters: {
       type: "object",
       properties: {
-        estado: { type: "string", description: "Estado de la obra. Opcional." },
-        obra: { type: "string", description: "Código de obra para ver una en particular. Opcional." },
+        estado: { type: "string", description: "Estado o parte de él (ej. ejecucion, finalizada). Opcional." },
+        obra: { type: "string", description: "Parte del código o del nombre de la obra. Opcional." },
         limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 15." },
       },
     },
   },
   {
     name: "ver_compras",
-    description: "Lista órdenes de compra a proveedores. Se puede filtrar por estado (solicitada/aprobada/recibida) y por código de obra.",
+    description: "Lista órdenes de compra. Filtros por estado (parcial: solicitada/aprobada/parcial/recibida), por obra (parte del código o nombre) y por proveedor (parte del nombre). Ninguno es obligatorio.",
     parameters: {
       type: "object",
       properties: {
-        estado: { type: "string", description: "Estado de la compra. Opcional." },
-        obra: { type: "string", description: "Código de obra para filtrar. Opcional." },
+        estado: { type: "string", description: "Estado o parte de él. Opcional." },
+        obra: { type: "string", description: "Parte del código o nombre de la obra. Opcional." },
+        proveedor: { type: "string", description: "Parte del nombre del proveedor. Opcional." },
         limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
     },
   },
   {
     name: "ver_costos_obra",
-    description: "Lista los costos cargados a una obra (materiales, mano de obra, extras). Útil para ver gastos y márgenes. Requiere el código de obra.",
+    description: "Lista los costos cargados a una obra (materiales, mano de obra, extras). Útil para gastos y márgenes. La obra se indica por parte del código o del nombre; si hay varias coincidencias, devuelve la lista para elegir.",
     parameters: {
       type: "object",
       properties: {
-        obra: { type: "string", description: "Código de obra (ej. OB-0012). Obligatorio." },
+        obra: { type: "string", description: "Parte del código (ej. OB-0012) o del nombre de la obra. Obligatorio." },
         limite: { type: "number", description: "Cuántos traer (máx 30). Por defecto 20." },
       },
       required: ["obra"],
@@ -177,6 +179,20 @@ const TOOLS_GROQ = DEFS.map((d) => ({ type: "function", function: d }));
 // ==============================
 // Ejecución de herramientas (CON RLS del usuario)
 // ==============================
+
+// Resuelve obras que coinciden con un texto por CÓDIGO o NOMBRE (parcial).
+// Devuelve la lista de obras {id, obra_id, nombre_obra}. Vacío si no hay texto
+// o no hay coincidencias. Permite que la IA filtre sin el código exacto.
+async function resolverObras(userClient: any, texto: string) {
+  const t = texto.trim();
+  if (!t) return [];
+  const { data } = await userClient
+    .from("obras")
+    .select("id, obra_id, nombre_obra")
+    .or(`obra_id.ilike.%${t}%,nombre_obra.ilike.%${t}%`)
+    .limit(20);
+  return (data as any[]) ?? [];
+}
 
 async function ejecutarHerramienta(
   nombre: string,
@@ -228,37 +244,46 @@ async function ejecutarHerramienta(
 
   if (nombre === "ver_remitos") {
     const obra = String(args.obra ?? "").trim();
-    const firma = String(args.firma ?? "todos");
+    const firma = String(args.firma ?? "todos").trim().toLowerCase();
     const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
-    const relObra = obra ? "obra:obras!inner(obra_id, nombre_obra)" : "obra:obras(obra_id, nombre_obra)";
     let q = userClient
       .from("remitos")
-      .select(`remito_id, fecha, firma_estado, facturacion_estado, recibido_por, observaciones, ${relObra}`)
+      .select("remito_id, fecha, firma_estado, facturacion_estado, recibido_por, observaciones, obra:obras(obra_id, nombre_obra)")
       .order("fecha", { ascending: false })
       .limit(limite);
-    if (obra) q = q.eq("obras.obra_id", obra);
-    if (firma !== "todos") q = q.eq("firma_estado", firma);
+    if (obra) {
+      const obras = await resolverObras(userClient, obra);
+      if (obras.length === 0) return { remitos: [], nota: `No encontré obras que coincidan con "${obra}".` };
+      q = q.in("obra_id", obras.map((o: any) => o.id));
+    }
+    if (firma && firma !== "todos") q = q.ilike("firma_estado", `%${firma}%`);
     const { data, error } = await q;
     if (error) return { error: error.message };
     return { remitos: data ?? [] };
   }
 
   if (nombre === "ver_presupuestos") {
-    const estado = String(args.estado ?? "todos");
+    const estado = String(args.estado ?? "todos").trim().toLowerCase();
+    const obra = String(args.obra ?? "").trim();
     const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
     let q = userClient
       .from("presupuestos")
       .select("presupuesto_id, fecha, estado, moneda, validez_dias, observaciones, obra:obras(obra_id, nombre_obra)")
       .order("fecha", { ascending: false })
       .limit(limite);
-    if (estado !== "todos") q = q.eq("estado", estado);
+    if (estado && estado !== "todos") q = q.ilike("estado", `%${estado}%`);
+    if (obra) {
+      const obras = await resolverObras(userClient, obra);
+      if (obras.length === 0) return { presupuestos: [], nota: `No encontré obras que coincidan con "${obra}".` };
+      q = q.in("obra_id", obras.map((o: any) => o.id));
+    }
     const { data, error } = await q;
     if (error) return { error: error.message };
     return { presupuestos: data ?? [] };
   }
 
   if (nombre === "ver_obras") {
-    const estado = String(args.estado ?? "todos");
+    const estado = String(args.estado ?? "todos").trim().toLowerCase();
     const obra = String(args.obra ?? "").trim();
     const limite = Math.min(Number(args.limite ?? 15) || 15, 20);
     let q = userClient
@@ -266,25 +291,37 @@ async function ejecutarHerramienta(
       .select("obra_id, nombre_obra, sitio, estado, fecha_inicio_est, fecha_fin_est, fecha_inicio_real, fecha_fin_real, observaciones")
       .order("fecha_inicio_est", { ascending: false, nullsFirst: false })
       .limit(limite);
-    if (estado !== "todos") q = q.eq("estado", estado);
-    if (obra) q = q.eq("obra_id", obra);
+    if (estado && estado !== "todos") q = q.ilike("estado", `%${estado}%`);
+    // Coincidencia parcial por código O nombre de obra.
+    if (obra) q = q.or(`obra_id.ilike.%${obra}%,nombre_obra.ilike.%${obra}%`);
     const { data, error } = await q;
     if (error) return { error: error.message };
     return { obras: data ?? [] };
   }
 
   if (nombre === "ver_compras") {
-    const estado = String(args.estado ?? "todos");
+    const estado = String(args.estado ?? "todos").trim().toLowerCase();
     const obra = String(args.obra ?? "").trim();
+    const proveedor = String(args.proveedor ?? "").trim();
     const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
-    const relObraC = obra ? "obra:obras!inner(obra_id, nombre_obra)" : "obra:obras(obra_id, nombre_obra)";
     let q = userClient
       .from("compras")
-      .select(`compra_id, fecha_solicitud, fecha_aprobacion, fecha_recepcion, estado, total_estimado, moneda, observaciones, ${relObraC}, proveedor:proveedores(proveedor_id, nombre)`)
+      .select("compra_id, fecha_solicitud, fecha_aprobacion, fecha_recepcion, estado, total_estimado, moneda, observaciones, obra:obras(obra_id, nombre_obra), proveedor:proveedores(proveedor_id, nombre)")
       .order("fecha_solicitud", { ascending: false, nullsFirst: false })
       .limit(limite);
-    if (estado !== "todos") q = q.eq("estado", estado);
-    if (obra) q = q.eq("obras.obra_id", obra);
+    if (estado && estado !== "todos") q = q.ilike("estado", `%${estado}%`);
+    if (obra) {
+      const obras = await resolverObras(userClient, obra);
+      if (obras.length === 0) return { compras: [], nota: `No encontré obras que coincidan con "${obra}".` };
+      q = q.in("obra_id", obras.map((o: any) => o.id));
+    }
+    if (proveedor) {
+      const { data: provs } = await userClient
+        .from("proveedores").select("id").ilike("nombre", `%${proveedor}%`).limit(20);
+      const ids = ((provs as any[]) ?? []).map((p: any) => p.id);
+      if (ids.length === 0) return { compras: [], nota: `No encontré proveedores que coincidan con "${proveedor}".` };
+      q = q.in("proveedor_id", ids);
+    }
     const { data, error } = await q;
     if (error) return { error: error.message };
     return { compras: data ?? [] };
@@ -292,20 +329,28 @@ async function ejecutarHerramienta(
 
   if (nombre === "ver_costos_obra") {
     const obra = String(args.obra ?? "").trim();
-    if (!obra) return { error: "Falta el código de obra." };
+    if (!obra) return { error: "Indicá una obra (código o parte del nombre)." };
     const limite = Math.min(Number(args.limite ?? 20) || 20, 30);
-    const { data: obraRow, error: eObra } = await userClient
-      .from("obras").select("id, obra_id, nombre_obra").eq("obra_id", obra).maybeSingle();
-    if (eObra) return { error: eObra.message };
-    if (!obraRow) return { error: `No encontré la obra ${obra} (o no tenés acceso).` };
+    // Resolver por código o nombre parcial.
+    const obras = await resolverObras(userClient, obra);
+    if (obras.length === 0) return { error: `No encontré obras que coincidan con "${obra}" (o no tenés acceso).` };
+    if (obras.length > 1) {
+      // Varias coinciden: pedir precisión, listando las opciones.
+      return {
+        ambiguo: true,
+        mensaje: `Hay varias obras que coinciden con "${obra}". Especificá cuál.`,
+        opciones: obras.map((o: any) => ({ obra_id: o.obra_id, nombre_obra: o.nombre_obra })),
+      };
+    }
+    const elegida = obras[0];
     const { data, error } = await userClient
       .from("costos_obra")
       .select("concepto, monto, fecha, observaciones")
-      .eq("obra_id", (obraRow as any).id)
+      .eq("obra_id", elegida.id)
       .order("fecha", { ascending: false })
       .limit(limite);
     if (error) return { error: error.message };
-    return { obra: obra, costos: data ?? [] };
+    return { obra: elegida.obra_id, nombre_obra: elegida.nombre_obra, costos: data ?? [] };
   }
 
   if (nombre === "ver_proveedores") {
@@ -329,11 +374,14 @@ async function ejecutarHerramienta(
 const SYSTEM_PROMPT = `Sos el asistente interno del CRM de FIBRACOR (telecomunicaciones, Córdoba, Argentina).
 Ayudás a Dirección y Operaciones a consultar datos internos. Podés leer: stock/inventario,
 pendientes/urgentes, reportes de obra (con el técnico que los cargó), remitos, presupuestos,
-obras, órdenes de compra, costos por obra y proveedores. Para filtrar por una obra usá su
-código (ej. OB-0012).
+obras, órdenes de compra, costos por obra y proveedores.
 Reglas:
 - Respondé en español rioplatense, claro y breve.
 - Usá SIEMPRE las herramientas para traer datos reales; nunca inventes cantidades, nombres ni cifras.
+- No hace falta el dato exacto: los filtros aceptan coincidencias parciales. Para una obra podés
+  pasar parte del código (ej. OB-0012) O parte del nombre; para estados, parte de la palabra; para
+  proveedores, parte del nombre. Elegí el filtro que mejor represente lo que pide el usuario.
+- Si una herramienta devuelve "ambiguo" con una lista de opciones, mostrásela al usuario y pedile que elija.
 - Si una herramienta no devuelve resultados, decilo con naturalidad.
 - No menciones datos de clientes externos (nombres, CUIT): trabajás con códigos internos de obra.
 - Si te piden crear, modificar o borrar algo, aclarás que por ahora solo podés consultar (lectura).
