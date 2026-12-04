@@ -7,8 +7,10 @@
 //    USUARIO (no service role), así la RLS filtra solo. La IA ve únicamente lo
 //    que el usuario puede ver. No se puede engañar al modelo para revelar lo
 //    que la base no le entrega.
-//  - A la IA se le manda solo texto interno. No se incluyen nombres/CUIT de
-//    clientes (solo códigos internos de obra).
+//  - A la IA se le manda SOLO texto interno de FIBRACOR (incluye nombres de
+//    clientes, obras y proveedores internos; no se expone CUIT salvo pedido).
+//    Decisión del 04/12: el asistente puede ver clientes para responder por
+//    nombre. La RLS del usuario sigue limitando qué filas ve.
 //  - Las API keys viven en secretos (GEMINI_API_KEY / GROQ_API_KEY), nunca en
 //    el navegador.
 //
@@ -99,11 +101,12 @@ const DEFS = [
   },
   {
     name: "ver_remitos",
-    description: "Lista remitos de entrega de materiales. El filtro de obra acepta parte del código o del nombre de la obra (no hace falta el código exacto).",
+    description: "Lista remitos (entregas de materiales ya hechas). Se puede filtrar por obra, por cliente (parte del nombre) y por estado de firma. Para saber lo que FALTA entregar, usá ver_entregas_pendientes en su lugar.",
     parameters: {
       type: "object",
       properties: {
         obra: { type: "string", description: "Parte del código (ej. OB-0012) o del nombre de la obra. Opcional." },
+        cliente: { type: "string", description: "Parte del nombre del cliente. Opcional." },
         firma: { type: "string", description: "pendiente | firmado | todos. Coincidencia parcial. Por defecto todos." },
         limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
@@ -111,19 +114,20 @@ const DEFS = [
   },
   {
     name: "ver_presupuestos",
-    description: "Lista presupuestos/cotizaciones. Filtros por estado (coincidencia parcial: borrador/enviado/aprobado/rechazado) y por obra (parte del código o nombre). No incluye nombre del cliente, solo el código.",
+    description: "Lista presupuestos/cotizaciones (estados: Pendiente, Confirmado). Filtros por estado, por obra y por cliente (todos por coincidencia parcial).",
     parameters: {
       type: "object",
       properties: {
-        estado: { type: "string", description: "Estado o parte de él. Opcional (todos por defecto)." },
+        estado: { type: "string", description: "Estado o parte de él (ej. confirmado, pendiente). Opcional." },
         obra: { type: "string", description: "Parte del código o nombre de la obra. Opcional." },
+        cliente: { type: "string", description: "Parte del nombre del cliente. Opcional." },
         limite: { type: "number", description: "Cuántos traer (máx 20). Por defecto 10." },
       },
     },
   },
   {
     name: "ver_obras",
-    description: "Lista obras/proyectos. Filtros por estado (coincidencia parcial) y por obra (parte del código O del nombre). No incluye nombre del cliente.",
+    description: "Lista obras/proyectos, incluyendo el cliente de cada una. Filtros por estado (coincidencia parcial) y por obra (parte del código O del nombre).",
     parameters: {
       type: "object",
       properties: {
@@ -169,6 +173,28 @@ const DEFS = [
       },
     },
   },
+  {
+    name: "buscar_cliente",
+    description: "Busca clientes de FIBRACOR por nombre (coincidencia parcial, tolera espacios: 'cablecity' encuentra 'CABLE CITY') y lista sus obras. Útil para ubicar a qué cliente pertenece una obra o para responder preguntas sobre un cliente por su nombre.",
+    parameters: {
+      type: "object",
+      properties: {
+        texto: { type: "string", description: "Parte del nombre del cliente (ej. 'Cablecity', 'Holcim')." },
+      },
+      required: ["texto"],
+    },
+  },
+  {
+    name: "ver_entregas_pendientes",
+    description: "Responde 'qué falta entregar/remitir' a un cliente o en una obra. Lista los materiales de presupuestos CONFIRMADOS que todavía no se remitieron (quedaron pendientes de entrega). No incluye mano de obra.",
+    parameters: {
+      type: "object",
+      properties: {
+        cliente: { type: "string", description: "Parte del nombre del cliente (ej. 'Cablecity'). Opcional si se da obra." },
+        obra: { type: "string", description: "Parte del código o nombre de la obra. Opcional si se da cliente." },
+      },
+    },
+  },
 ];
 
 // Formato Gemini: function_declarations.
@@ -192,6 +218,35 @@ async function resolverObras(userClient: any, texto: string) {
     .or(`obra_id.ilike.%${t}%,nombre_obra.ilike.%${t}%`)
     .limit(20);
   return (data as any[]) ?? [];
+}
+
+// Resuelve clientes por nombre o código (parcial y TOLERANTE A ESPACIOS).
+// "cablecity" debe encontrar "CABLE CITY": se arma un patrón que intercala
+// comodines entre cada palabra, y además se prueba el texto tal cual.
+async function resolverClientes(userClient: any, texto: string) {
+  const t = texto.trim();
+  if (!t) return [];
+  // Patrón "palabra1%palabra2%..." para tolerar espacios faltantes o de más.
+  const palabras = t.split(/\s+/).filter(Boolean);
+  const patronPalabras = `%${palabras.join("%")}%`;
+  // Caso "cablecity" (sin espacios) contra "cable city": insertar comodín entre letras
+  // es demasiado laxo; en su lugar probamos el texto crudo y el de palabras.
+  const { data } = await userClient
+    .from("clientes")
+    .select("id, cliente_id, nombre")
+    .or(`nombre.ilike.%${t}%,nombre.ilike.${patronPalabras},cliente_id.ilike.%${t}%`)
+    .limit(20);
+  let res = (data as any[]) ?? [];
+  // Fallback: si no hubo match y el texto no tiene espacios, comparar ignorando
+  // espacios del lado de la base (trae candidatos y filtra en memoria).
+  if (res.length === 0 && !/\s/.test(t)) {
+    const { data: todos } = await userClient
+      .from("clientes").select("id, cliente_id, nombre").limit(500);
+    const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");
+    const objetivo = norm(t);
+    res = ((todos as any[]) ?? []).filter((c: any) => norm(c.nombre ?? "").includes(objetivo));
+  }
+  return res;
 }
 
 async function ejecutarHerramienta(
@@ -244,17 +299,23 @@ async function ejecutarHerramienta(
 
   if (nombre === "ver_remitos") {
     const obra = String(args.obra ?? "").trim();
+    const cliente = String(args.cliente ?? "").trim();
     const firma = String(args.firma ?? "todos").trim().toLowerCase();
     const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
     let q = userClient
       .from("remitos")
-      .select("remito_id, fecha, firma_estado, facturacion_estado, recibido_por, observaciones, obra:obras(obra_id, nombre_obra)")
+      .select("remito_id, fecha, firma_estado, facturacion_estado, recibido_por, observaciones, obra:obras(obra_id, nombre_obra), cliente:clientes(nombre)")
       .order("fecha", { ascending: false })
       .limit(limite);
     if (obra) {
       const obras = await resolverObras(userClient, obra);
       if (obras.length === 0) return { remitos: [], nota: `No encontré obras que coincidan con "${obra}".` };
       q = q.in("obra_id", obras.map((o: any) => o.id));
+    }
+    if (cliente) {
+      const clientes = await resolverClientes(userClient, cliente);
+      if (clientes.length === 0) return { remitos: [], nota: `No encontré clientes que coincidan con "${cliente}".` };
+      q = q.in("cliente_id", clientes.map((c: any) => c.id));
     }
     if (firma && firma !== "todos") q = q.ilike("firma_estado", `%${firma}%`);
     const { data, error } = await q;
@@ -265,10 +326,11 @@ async function ejecutarHerramienta(
   if (nombre === "ver_presupuestos") {
     const estado = String(args.estado ?? "todos").trim().toLowerCase();
     const obra = String(args.obra ?? "").trim();
+    const cliente = String(args.cliente ?? "").trim();
     const limite = Math.min(Number(args.limite ?? 10) || 10, 20);
     let q = userClient
       .from("presupuestos")
-      .select("presupuesto_id, fecha, estado, moneda, validez_dias, observaciones, obra:obras(obra_id, nombre_obra)")
+      .select("presupuesto_id, fecha, estado, moneda, validez_dias, observaciones, obra:obras(obra_id, nombre_obra), cliente:clientes(nombre)")
       .order("fecha", { ascending: false })
       .limit(limite);
     if (estado && estado !== "todos") q = q.ilike("estado", `%${estado}%`);
@@ -276,6 +338,11 @@ async function ejecutarHerramienta(
       const obras = await resolverObras(userClient, obra);
       if (obras.length === 0) return { presupuestos: [], nota: `No encontré obras que coincidan con "${obra}".` };
       q = q.in("obra_id", obras.map((o: any) => o.id));
+    }
+    if (cliente) {
+      const clientes = await resolverClientes(userClient, cliente);
+      if (clientes.length === 0) return { presupuestos: [], nota: `No encontré clientes que coincidan con "${cliente}".` };
+      q = q.in("cliente_id", clientes.map((c: any) => c.id));
     }
     const { data, error } = await q;
     if (error) return { error: error.message };
@@ -288,7 +355,7 @@ async function ejecutarHerramienta(
     const limite = Math.min(Number(args.limite ?? 15) || 15, 20);
     let q = userClient
       .from("obras")
-      .select("obra_id, nombre_obra, sitio, estado, fecha_inicio_est, fecha_fin_est, fecha_inicio_real, fecha_fin_real, observaciones")
+      .select("obra_id, nombre_obra, sitio, estado, fecha_inicio_est, fecha_fin_est, fecha_inicio_real, fecha_fin_real, observaciones, cliente:clientes(nombre)")
       .order("fecha_inicio_est", { ascending: false, nullsFirst: false })
       .limit(limite);
     if (estado && estado !== "todos") q = q.ilike("estado", `%${estado}%`);
@@ -368,22 +435,127 @@ async function ejecutarHerramienta(
     return { proveedores: data ?? [] };
   }
 
+  if (nombre === "buscar_cliente") {
+    const texto = String(args.texto ?? "").trim();
+    if (!texto) return { error: "Indicá parte del nombre del cliente." };
+    const clientes = await resolverClientes(userClient, texto);
+    if (clientes.length === 0) return { clientes: [], nota: `No encontré clientes que coincidan con "${texto}".` };
+    // Para cada cliente, traer sus obras (código + nombre + estado).
+    const resultado = [];
+    for (const c of clientes.slice(0, 8)) {
+      const { data: obras } = await userClient
+        .from("obras")
+        .select("obra_id, nombre_obra, estado")
+        .eq("cliente_id", c.id)
+        .order("fecha_inicio_est", { ascending: false, nullsFirst: false })
+        .limit(15);
+      resultado.push({
+        cliente_id: c.cliente_id, nombre: c.nombre, obras: obras ?? [],
+      });
+    }
+    return { clientes: resultado };
+  }
+
+  if (nombre === "ver_entregas_pendientes") {
+    const cliente = String(args.cliente ?? "").trim();
+    const obra = String(args.obra ?? "").trim();
+    if (!cliente && !obra) return { error: "Indicá un cliente o una obra." };
+
+    // Resolver el/los presupuestos CONFIRMADOS en juego.
+    let presQ = userClient
+      .from("presupuestos")
+      .select("id, presupuesto_id, cliente_id, obra_id, estado, cliente:clientes(nombre), obra:obras(obra_id, nombre_obra)")
+      .eq("estado", "Confirmado");
+
+    if (cliente) {
+      const clientes = await resolverClientes(userClient, cliente);
+      if (clientes.length === 0) return { entregas: [], nota: `No encontré clientes que coincidan con "${cliente}".` };
+      if (clientes.length > 1) {
+        return {
+          ambiguo: true,
+          mensaje: `Hay varios clientes que coinciden con "${cliente}". Especificá cuál.`,
+          opciones: clientes.map((c: any) => ({ cliente_id: c.cliente_id, nombre: c.nombre })),
+        };
+      }
+      presQ = presQ.eq("cliente_id", clientes[0].id);
+    }
+    if (obra) {
+      const obras = await resolverObras(userClient, obra);
+      if (obras.length === 0) return { entregas: [], nota: `No encontré obras que coincidan con "${obra}".` };
+      presQ = presQ.in("obra_id", obras.map((o: any) => o.id));
+    }
+
+    const { data: presupuestos, error: ePres } = await presQ.limit(30);
+    if (ePres) return { error: ePres.message };
+    if (!presupuestos || presupuestos.length === 0) {
+      return { entregas: [], nota: "No hay presupuestos confirmados que coincidan." };
+    }
+
+    // Traer los ítems pendientes de remitir (materiales, no mano de obra).
+    const presIds = (presupuestos as any[]).map((p: any) => p.id);
+    const { data: items, error: eItems } = await userClient
+      .from("presupuesto_items")
+      .select("presupuesto_id, descripcion, unidad, cantidad, remitido, es_mano_obra")
+      .in("presupuesto_id", presIds)
+      .eq("remitido", false)
+      .eq("es_mano_obra", false);
+    if (eItems) return { error: eItems.message };
+
+    // Armar la respuesta agrupada por presupuesto/obra.
+    const porPres = new Map<string, any>();
+    for (const p of presupuestos as any[]) {
+      porPres.set(p.id, {
+        presupuesto_id: p.presupuesto_id,
+        cliente: p.cliente?.nombre ?? null,
+        obra: p.obra ? `${p.obra.obra_id} — ${p.obra.nombre_obra ?? ""}`.trim() : null,
+        faltan_entregar: [] as any[],
+      });
+    }
+    for (const it of (items as any[]) ?? []) {
+      const g = porPres.get(it.presupuesto_id);
+      if (g) g.faltan_entregar.push({ descripcion: it.descripcion, cantidad: it.cantidad, unidad: it.unidad });
+    }
+    const entregas = [...porPres.values()].filter((g: any) => g.faltan_entregar.length > 0);
+    return {
+      entregas,
+      nota: entregas.length === 0 ? "No hay materiales pendientes de entrega (todo remitido)." : undefined,
+    };
+  }
+
   return { error: `Herramienta desconocida: ${nombre}` };
 }
 
-const SYSTEM_PROMPT = `Sos el asistente interno del CRM de FIBRACOR (telecomunicaciones, Córdoba, Argentina).
-Ayudás a Dirección y Operaciones a consultar datos internos. Podés leer: stock/inventario,
-pendientes/urgentes, reportes de obra (con el técnico que los cargó), remitos, presupuestos,
-obras, órdenes de compra, costos por obra y proveedores.
-Reglas:
-- Respondé en español rioplatense, claro y breve.
+const SYSTEM_PROMPT = `Sos el asistente interno del CRM de FIBRACOR S.A.S. (telecomunicaciones y cableado
+estructurado, Córdoba, Argentina). Ayudás a Dirección y Operaciones a consultar sus datos.
+
+CÓMO FUNCIONA EL NEGOCIO (modelo de datos):
+- CLIENTE: la empresa a la que FIBRACOR le presta servicio (ej. Cablecity, Holcim). Tiene obras.
+- OBRA: un proyecto/trabajo para un cliente. Tiene un código (ej. OB-0012) y pertenece a un cliente.
+- PRESUPUESTO (cotización): lo que se le cotiza a un cliente para una obra. Cuando está "Confirmado",
+  es trabajo que se va a ejecutar. Sus ítems pueden ser materiales o mano de obra.
+- REMITO: el comprobante de ENTREGA de materiales al cliente/obra. "Entregar", "remitir" y "despachar"
+  son lo mismo. Un remito se firma cuando el cliente lo recibe.
+- "QUÉ FALTA ENTREGAR / REMITIR a un cliente u obra": son los materiales de presupuestos confirmados
+  que todavía no se remitieron. Para eso usá la herramienta ver_entregas_pendientes.
+- ORDEN DE COMPRA (OC): lo que FIBRACOR le COMPRA a un PROVEEDOR (no al cliente). "Recibir" una OC es
+  cuando llega la mercadería del proveedor.
+- STOCK/INVENTARIO: materiales que FIBRACOR tiene. PENDIENTES: pedidos urgentes internos.
+- REPORTE: parte de obra que carga un técnico (actuación técnica o avance).
+
+VOCABULARIO: "entregar/remitir/despachar" = remito. "comprar/pedir a proveedor" = orden de compra.
+"facturar" = estado de facturación del remito. Si el usuario nombra un cliente, usá buscar_cliente
+o las herramientas que aceptan 'cliente'.
+
+REGLAS:
+- Respondé en español rioplatense, claro y breve. Cuando listes cosas, usá viñetas.
 - Usá SIEMPRE las herramientas para traer datos reales; nunca inventes cantidades, nombres ni cifras.
-- No hace falta el dato exacto: los filtros aceptan coincidencias parciales. Para una obra podés
-  pasar parte del código (ej. OB-0012) O parte del nombre; para estados, parte de la palabra; para
-  proveedores, parte del nombre. Elegí el filtro que mejor represente lo que pide el usuario.
-- Si una herramienta devuelve "ambiguo" con una lista de opciones, mostrásela al usuario y pedile que elija.
-- Si una herramienta no devuelve resultados, decilo con naturalidad.
-- No menciones datos de clientes externos (nombres, CUIT): trabajás con códigos internos de obra.
+- No hace falta el dato exacto: los filtros aceptan coincidencias parciales (parte del nombre del
+  cliente, del código o nombre de la obra, del estado, del proveedor). Elegí el filtro que mejor
+  represente lo que pide el usuario, y encadená herramientas si hace falta (ej. buscar_cliente para
+  ubicar sus obras y después ver sus remitos o entregas pendientes).
+- Si una herramienta devuelve "ambiguo" con opciones, mostrásela al usuario y pedile que elija.
+- Si una herramienta no devuelve resultados, decilo con naturalidad; no inventes.
+- Podés nombrar clientes, obras y proveedores internos (es uso interno de FIBRACOR).
 - Si te piden crear, modificar o borrar algo, aclarás que por ahora solo podés consultar (lectura).
 - Si la pregunta no es sobre el CRM, respondé que solo ayudás con datos internos de FIBRACOR.`;
 
