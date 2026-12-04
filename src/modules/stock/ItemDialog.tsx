@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { useCrearItem, useEditarItem } from "./useInventario";
+import { useCrearItem, useEditarItem, useInventario } from "./useInventario";
 import { useProveedores } from "@/modules/crm/proveedores/useProveedores";
 import { useAuth } from "@/lib/auth";
 import { puedeVerPrecios as canViewPrices } from "@/lib/permissions";
@@ -32,9 +32,13 @@ const empty: ItemFormValues = {
   stock_minimo: 0,
   numero_serie: "",
   codigo_barras: "",
+  marca: "",
+  sku: "",
+  ficha_tecnica_url: "",
   proveedor_principal_id: null,
   precio_costo: 0,
   precio_lista: 0,
+  moneda_costo: "ARS",
   ubicacion_fisica: "",
 };
 
@@ -48,8 +52,16 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
   const isEdit = !!item;
   const { profile } = useAuth();
   const { data: proveedores = [] } = useProveedores();
+  const { data: inventario = [] } = useInventario(true);
   const crear = useCrearItem();
   const editar = useEditarItem();
+
+  // Marcas ya cargadas (para autocompletar y evitar duplicados tipo "Fujikura"/"FUJIKURA").
+  const marcasExistentes = useMemo(() => {
+    const set = new Set<string>();
+    for (const i of inventario) if (i.marca?.trim()) set.add(i.marca.trim());
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "es"));
+  }, [inventario]);
 
   const puedeVerPrecios = canViewPrices(profile?.area);
 
@@ -66,9 +78,13 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
         stock_minimo: item.stock_minimo,
         numero_serie: item.numero_serie ?? "",
         codigo_barras: item.codigo_barras ?? "",
+        marca: item.marca ?? "",
+        sku: item.sku ?? "",
+        ficha_tecnica_url: item.ficha_tecnica_url ?? "",
         proveedor_principal_id: item.proveedor_principal_id,
         precio_costo: item.precio_costo,
         precio_lista: item.precio_lista,
+        moneda_costo: item.moneda_costo ?? "ARS",
         ubicacion_fisica: item.ubicacion_fisica ?? "",
       });
     } else if (open) {
@@ -109,9 +125,13 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
             stock_minimo: aStock(parsed.data.stock_minimo) ?? 0,
             numero_serie: parsed.data.numero_serie || null,
             codigo_barras: parsed.data.codigo_barras?.trim() || null,
+            marca: parsed.data.marca?.trim() || null,
+            sku: parsed.data.sku?.trim() || null,
+            ficha_tecnica_url: parsed.data.ficha_tecnica_url?.trim() || null,
             proveedor_principal_id: parsed.data.proveedor_principal_id,
             precio_costo: parsed.data.precio_costo ?? 0,
             precio_lista: parsed.data.precio_lista ?? 0,
+            moneda_costo: parsed.data.moneda_costo ?? "ARS",
             ubicacion_fisica: parsed.data.ubicacion_fisica?.trim() || null,
           },
         });
@@ -125,9 +145,13 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
           stock_minimo: aStock(parsed.data.stock_minimo),
           numero_serie: parsed.data.numero_serie || null,
           codigo_barras: parsed.data.codigo_barras?.trim() || null,
+          marca: parsed.data.marca?.trim() || null,
+          sku: parsed.data.sku?.trim() || null,
+          ficha_tecnica_url: parsed.data.ficha_tecnica_url?.trim() || null,
           proveedor_principal_id: parsed.data.proveedor_principal_id ?? null,
           precio_costo: parsed.data.precio_costo,
           precio_lista: parsed.data.precio_lista,
+          moneda_costo: parsed.data.moneda_costo ?? "ARS",
           ubicacion_fisica: parsed.data.ubicacion_fisica?.trim() || null,
         });
         toast.success(`Ítem ${it.item_id} creado`);
@@ -233,6 +257,42 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
+              <Label htmlFor="marca">Marca / fabricante</Label>
+              <Input
+                id="marca"
+                list="marcas-existentes"
+                placeholder="Ej: Fujikura, Panduit, Furukawa…"
+                value={form.marca ?? ""}
+                onChange={(e) => setForm(f => ({ ...f, marca: e.target.value }))}
+                className={errors["marca"] ? "border-destructive" : ""}
+                autoComplete="off"
+              />
+              <datalist id="marcas-existentes">
+                {marcasExistentes.map((m) => <option key={m} value={m} />)}
+              </datalist>
+              {errors["marca"]
+                ? <p className="text-sm text-destructive">{errors["marca"]}</p>
+                : <p className="text-[10px] text-muted-foreground">Sale en presupuestos y remitos. Se puede buscar por marca. Te sugiere las ya cargadas.</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="sku">Código alternativo / SKU</Label>
+              <Input
+                id="sku"
+                placeholder="Ej: FSM-80S (código de fábrica/proveedor)"
+                value={form.sku ?? ""}
+                onChange={(e) => setForm(f => ({ ...f, sku: e.target.value }))}
+                className={errors["sku"] ? "border-destructive" : ""}
+                autoComplete="off"
+              />
+              {errors["sku"]
+                ? <p className="text-sm text-destructive">{errors["sku"]}</p>
+                : <p className="text-[10px] text-muted-foreground">Se puede buscar por este código y aparece en el presupuesto.</p>}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
               <Label htmlFor="numero_serie">
                 Número de serie{form.categoria === "Equipo especial" ? " *" : ""}
               </Label>
@@ -245,7 +305,9 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
               />
               {errors["numero_serie"] && <p className="text-sm text-destructive">{errors["numero_serie"]}</p>}
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="ubicacion_fisica">Ubicación en pañol *</Label>
               <Input
@@ -280,6 +342,25 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
             </p>
           </div>
 
+          {/* Link a la ficha técnica (página oficial del producto) */}
+          <div className="space-y-2">
+            <Label htmlFor="ficha_tecnica_url" className="flex items-center gap-1.5">
+              🔗 Link ficha técnica <span className="text-xs text-muted-foreground font-normal">(opcional)</span>
+            </Label>
+            <Input
+              id="ficha_tecnica_url"
+              type="url"
+              placeholder="https://… (página oficial / ficha técnica)"
+              value={form.ficha_tecnica_url ?? ""}
+              onChange={(e) => setForm(f => ({ ...f, ficha_tecnica_url: e.target.value }))}
+              className={errors["ficha_tecnica_url"] ? "border-destructive" : ""}
+              autoComplete="off"
+            />
+            {errors["ficha_tecnica_url"]
+              ? <p className="text-sm text-destructive">{errors["ficha_tecnica_url"]}</p>
+              : <p className="text-[10px] text-muted-foreground">En el PDF del presupuesto, la descripción de este ítem será un enlace clickeable a esta página.</p>}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Proveedor principal *</Label>
@@ -308,9 +389,25 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
           </div>
 
           {puedeVerPrecios && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="precio_costo">Precio costo ($) *</Label>
+                <Label>Moneda del costo</Label>
+                <Select
+                  value={form.moneda_costo ?? "ARS"}
+                  onValueChange={(v: any) => setForm(f => ({ ...f, moneda_costo: v }))}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ARS">ARS ($)</SelectItem>
+                    <SelectItem value="USD">USD (U$D)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-[10px] text-muted-foreground">
+                  Moneda de estos precios. En el presupuesto se convierte con el TC.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="precio_costo">Precio costo ({form.moneda_costo ?? "ARS"}) *</Label>
                 <Input
                   id="precio_costo"
                   type="number"
@@ -325,7 +422,7 @@ export function ItemDialog({ open, onOpenChange, item }: Props) {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="precio_lista">
-                  Precio lista ($) <span className="text-xs text-muted-foreground font-normal">(si se revende)</span>
+                  Precio lista ({form.moneda_costo ?? "ARS"}) <span className="text-xs text-muted-foreground font-normal">(si se revende)</span>
                 </Label>
                 <Input
                   id="precio_lista"

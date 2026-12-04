@@ -7,8 +7,9 @@
 //   - Operaciones: solo puede crear/editar técnicos.
 //
 // Acciones (body JSON):
-//   { accion: "crear", email, password, nombre, area, telefono?, modulos_custom? }
-//   { accion: "editar", id, nombre?, area?, telefono?, activo?, modulos_custom? }
+//   { accion: "crear", email, password, nombre, area, telefono?, email_calendar?, modulos_custom? }
+//   { accion: "editar", id, nombre?, area?, telefono?, email_calendar?, activo?, modulos_custom? }
+// email_calendar = correo real para invitaciones de Calendar; solo Dirección.
 // modulos_custom = permisos puntuales por sección ({ "/crm": "ver", "/remitos": "editar", "/compras": false }); solo Dirección.
 //   { accion: "cambiar_password", id, password }
 
@@ -103,6 +104,14 @@ async function crear(body: any, solicitante: { area: string }) {
   validarPassword(body.password);
   validarArea(area, solicitante);
   const modulos_custom = body.modulos_custom === undefined ? null : limpiarPermisos(body.modulos_custom, solicitante);
+  // email_calendar: solo Dirección lo setea; opcional
+  let email_calendar: string | null = null;
+  if (body.email_calendar !== undefined) {
+    if (solicitante.area !== "Direccion") throw new HttpError(403, "Solo Dirección puede setear el email de Calendar");
+    const ec = String(body.email_calendar ?? "").trim();
+    if (ec && !ec.includes("@")) throw new HttpError(400, "Email de Calendar inválido");
+    email_calendar = ec || null;
+  }
 
   const { data: creado, error: errAuth } = await admin.auth.admin.createUser({
     email,
@@ -117,7 +126,7 @@ async function crear(body: any, solicitante: { area: string }) {
 
   const { data: perfil, error: errPerfil } = await admin
     .from("usuarios")
-    .insert({ id: creado.user.id, user_id: creado.user.id, email, nombre, area, telefono, activo: true, modulos_custom })
+    .insert({ id: creado.user.id, user_id: creado.user.id, email, nombre, area, telefono, activo: true, modulos_custom, email_calendar })
     .select()
     .single();
 
@@ -152,6 +161,12 @@ async function editar(body: any, solicitante: { id: string; area: string }) {
     patch.area = body.area;
   }
   if (body.modulos_custom !== undefined) patch.modulos_custom = limpiarPermisos(body.modulos_custom, solicitante);
+  if (body.email_calendar !== undefined) {
+    if (solicitante.area !== "Direccion") throw new HttpError(403, "Solo Dirección puede setear el email de Calendar");
+    const ec = String(body.email_calendar ?? "").trim();
+    if (ec && !ec.includes("@")) throw new HttpError(400, "Email de Calendar inválido");
+    patch.email_calendar = ec || null;
+  }
   if (body.activo !== undefined) {
     if (id === solicitante.id && body.activo === false) {
       throw new HttpError(400, "No podés desactivar tu propio usuario");

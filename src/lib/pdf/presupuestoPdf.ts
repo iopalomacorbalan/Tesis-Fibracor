@@ -80,12 +80,21 @@ export async function generarPdfPresupuesto(args: {
   else head.push("P. Unit.", "Subtotal");
 
   const ctxMoneda = { monedaPres: moneda, tc: tc };
+  // URL de ficha técnica por fila (para links clickeables en la columna Descripción).
+  const fichasPorFila: (string | null)[] = [];
   const body = items.map((it, i) => {
     const puNeto = precioUnitario(it, margenG, ctxMoneda);
     const subNeto = subtotalItem(it, margenG, ctxMoneda);
     const ali = alicuotaItem(it);
+    const sku = (it.item as any)?.sku as string | undefined;
+    const marca = (it.item as any)?.marca as string | undefined;
+    const ficha = ((it.item as any)?.ficha_tecnica_url as string | undefined) || null;
+    fichasPorFila[i] = ficha;
+    // 1ª línea: descripción (es el link si hay ficha). 2ª línea: marca + SKU.
+    const meta = [marca ? `Marca: ${marca}` : null, sku ? `SKU: ${sku}` : null].filter(Boolean).join("  ·  ");
+    const descCell = meta ? `${it.descripcion}\n${meta}` : it.descripcion;
     const row: string[] = [
-      String(i + 1), it.descripcion, fmtNumber(it.cantidad), it.unidad ?? "ud.",
+      String(i + 1), descCell, fmtNumber(it.cantidad), it.unidad ?? "ud.",
     ];
     if (mostrarStock) row.push(it.item ? fmtNumber(it.item.stock_disponible ?? 0, 0) : "—");
     if (esRI) {
@@ -109,16 +118,53 @@ export async function generarPdfPresupuesto(args: {
     if (esRI) colStyles[6] = { halign: "right" };
   }
 
+  const hayFichas = fichasPorFila.some(Boolean);
+
   autoTable(doc, {
     startY: y, head: [head], body,
     margin: { left: PAGE.margin, right: PAGE.margin },
     styles: { fontSize: 8, cellPadding: 2, textColor: PDF_COLORS.text as any },
     headStyles: { fillColor: PDF_COLORS.primary as any, textColor: [255, 255, 255], fontStyle: "bold" },
     alternateRowStyles: { fillColor: PDF_COLORS.bg_light as any },
+    // Pintar la 1ª línea de la descripción (col 1) como enlace cuando el ítem
+    // tiene ficha técnica, y colocar un área clickeable sobre la celda.
+    didParseCell: (data: any) => {
+      if (data.section === "body" && data.column.index === 1) {
+        const url = fichasPorFila[data.row.index];
+        if (url) data.cell.styles.textColor = PDF_COLORS.primary as any;
+      }
+    },
+    didDrawCell: (data: any) => {
+      if (data.section === "body" && data.column.index === 1) {
+        const url = fichasPorFila[data.row.index];
+        if (url) {
+          // Línea bajo la primera línea de texto (la descripción) para que se vea como link.
+          const lineY = data.cell.y + 2 + 3.2;
+          const textW = doc.getTextWidth(String((items[data.row.index]?.descripcion) ?? ""));
+          const w = Math.min(textW, data.cell.width - 4);
+          doc.setDrawColor(...PDF_COLORS.primary);
+          doc.setLineWidth(0.2);
+          doc.line(data.cell.x + 2, lineY, data.cell.x + 2 + w, lineY);
+          // Área clickeable sobre toda la celda.
+          doc.link(data.cell.x, data.cell.y, data.cell.width, data.cell.height, { url });
+        }
+      }
+    },
   });
 
+  // Nota al pie de la tabla si hay fichas enlazadas.
+  if (hayFichas) {
+    const yNota = (doc as any).lastAutoTable.finalY + 2;
+    doc.setFontSize(6.5);
+    doc.setFont("helvetica", "italic");
+    doc.setTextColor(...PDF_COLORS.muted);
+    doc.text("Los ítems subrayados enlazan a la ficha técnica del producto (hacé clic sobre la descripción).",
+      PAGE.margin, yNota);
+    doc.setFont("helvetica", "normal");
+  }
+
   // ====== TOTALES ======
-  let yT = (doc as any).lastAutoTable.finalY + 6;
+  let yT = (doc as any).lastAutoTable.finalY + (hayFichas ? 9 : 6);
   yT = ensureSpace(doc, yT, 34);
   const xLabel = PAGE.width - PAGE.margin - 70;
   const xVal = PAGE.width - PAGE.margin;

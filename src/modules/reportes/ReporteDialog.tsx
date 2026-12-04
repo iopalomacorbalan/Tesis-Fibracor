@@ -20,7 +20,8 @@ import { useAuth } from "@/lib/auth";
 import { procesarImagenes } from "@/lib/imageProcessing";
 import { TimePicker } from "@/components/ui/time-picker";
 import { supabase } from "@/lib/supabase";
-import type { ReporteConRelaciones } from "@/types/database";
+import type { ReporteConRelaciones, TipoReporte, EstadoFinalReporte, TipoPedidoPendiente } from "@/types/database";
+import { useCrearUrgente } from "@/modules/pendientes/useUrgentes";
 
 interface Props {
   open: boolean;
@@ -37,6 +38,7 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
   const { data: todosUsuarios = [] } = useUsuarios();
   const crear = useCrearReporte();
   const editar = useEditarReporte();
+  const crearPendiente = useCrearUrgente();
   const agregarFotos = useAgregarFotos();
   const eliminarFoto = useEliminarFoto();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -44,6 +46,7 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
 
   const [obraId, setObraId] = useState<string>(obraIdFijo ?? "");
   const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [tipo, setTipo] = useState<TipoReporte>("actuacion");
   const [descripcion, setDescripcion] = useState("");
   const [trabajos, setTrabajos] = useState("");
   const [pendientes, setPendientes] = useState("");
@@ -54,28 +57,95 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
   const [previews, setPreviews] = useState<string[]>([]);
   const [procesandoFotos, setProcesandoFotos] = useState(false);
 
+  // Campos de plantilla (se usan según el tipo elegido)
+  const [contactoSitio, setContactoSitio] = useState("");
+  const [materialesUsados, setMaterialesUsados] = useState("");
+  // Actuación técnica
+  const [fallaReportada, setFallaReportada] = useState("");
+  const [causaEncontrada, setCausaEncontrada] = useState("");
+  const [ubicacionExacta, setUbicacionExacta] = useState("");
+  const [pruebasMediciones, setPruebasMediciones] = useState("");
+  const [estadoFinal, setEstadoFinal] = useState<EstadoFinalReporte | "">("");
+  const [fotoAntes, setFotoAntes] = useState(false);
+  const [fotoDespues, setFotoDespues] = useState(false);
+  const [fotoEtiquetas, setFotoEtiquetas] = useState(false);
+  // Avance de obra
+  const [sector, setSector] = useState("");
+  const [avCanalizacion, setAvCanalizacion] = useState("");
+  const [avTendido, setAvTendido] = useState("");
+  const [avConectorizacion, setAvConectorizacion] = useState("");
+  const [pctAvance, setPctAvance] = useState<string>("");
+  const [cambiosPlano, setCambiosPlano] = useState("");
+  const [demoras, setDemoras] = useState("");
+  const [faltantes, setFaltantes] = useState("");
+  const [objetivoManana, setObjetivoManana] = useState("");
+  const [sectorLimpio, setSectorLimpio] = useState<boolean | null>(null);
+
+  // Pendiente a asignar (opcional, nace del reporte)
+  const [dejarPendiente, setDejarPendiente] = useState(false);
+  const [pendTipo, setPendTipo] = useState<TipoPedidoPendiente>("material");
+  const [pendDescripcion, setPendDescripcion] = useState("");
+  const [pendResponsable, setPendResponsable] = useState("");
+  const [pendVence, setPendVence] = useState("");
+
   useEffect(() => {
     if (open) {
       if (reporte) {
         // Modo edición - cargar datos existentes
         setObraId(reporte.obra_id);
         setFecha(reporte.fecha.slice(0, 10));
+        setTipo((reporte.tipo ?? "general") as TipoReporte);
         setDescripcion(reporte.descripcion ?? "");
         setTrabajos(reporte.trabajos_realizados ?? "");
         setPendientes(reporte.pendientes ?? "");
         setHoraEntrada(reporte.hora_entrada?.slice(0, 5) ?? "");
         setHoraSalida(reporte.hora_salida?.slice(0, 5) ?? "");
         setAsistentes((reporte.tecnicos_presentes ?? []).map(t => t.id));
+        // Campos de plantilla
+        setContactoSitio(reporte.contacto_sitio ?? "");
+        setMaterialesUsados(reporte.materiales_usados ?? "");
+        setFallaReportada(reporte.falla_reportada ?? "");
+        setCausaEncontrada(reporte.causa_encontrada ?? "");
+        setUbicacionExacta(reporte.ubicacion_exacta ?? "");
+        setPruebasMediciones(reporte.pruebas_mediciones ?? "");
+        setEstadoFinal((reporte.estado_final ?? "") as EstadoFinalReporte | "");
+        setFotoAntes(!!reporte.foto_antes);
+        setFotoDespues(!!reporte.foto_despues);
+        setFotoEtiquetas(!!reporte.foto_etiquetas);
+        setSector(reporte.sector ?? "");
+        setAvCanalizacion(reporte.avance_canalizacion ?? "");
+        setAvTendido(reporte.avance_tendido ?? "");
+        setAvConectorizacion(reporte.avance_conectorizacion ?? "");
+        setPctAvance(reporte.pct_avance != null ? String(reporte.pct_avance) : "");
+        setCambiosPlano(reporte.cambios_plano ?? "");
+        setDemoras(reporte.demoras_impedimentos ?? "");
+        setFaltantes(reporte.faltantes_urgentes ?? "");
+        setObjetivoManana(reporte.objetivo_manana ?? "");
+        setSectorLimpio(reporte.sector_limpio ?? null);
       } else {
         // Modo creación - sin nadie pre-tildado
         setObraId(obraIdFijo ?? "");
         setFecha(new Date().toISOString().slice(0, 10));
+        setTipo("actuacion");
         setDescripcion("");
         setTrabajos("");
         setPendientes("");
         setHoraEntrada("");
         setHoraSalida("");
         setAsistentes([]);
+        setContactoSitio(""); setMaterialesUsados("");
+        setFallaReportada(""); setCausaEncontrada(""); setUbicacionExacta("");
+        setPruebasMediciones(""); setEstadoFinal("");
+        setFotoAntes(false); setFotoDespues(false); setFotoEtiquetas(false);
+        setSector(""); setAvCanalizacion(""); setAvTendido(""); setAvConectorizacion("");
+        setPctAvance(""); setCambiosPlano(""); setDemoras(""); setFaltantes("");
+        setObjetivoManana(""); setSectorLimpio(null);
+        // Pendiente: por defecto no, vencimiento +48hs
+        setDejarPendiente(false);
+        setPendTipo("material");
+        setPendDescripcion("");
+        setPendResponsable("");
+        setPendVence(new Date(Date.now() + 48 * 3600 * 1000).toISOString().slice(0, 10));
       }
       setFotos([]);
       setPreviews([]);
@@ -153,7 +223,16 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!obraId) { toast.error("Seleccioná una obra"); return; }
-    if (!descripcion && !trabajos) {
+    // Validación mínima según el tipo
+    if (tipo === "actuacion" && !fallaReportada && !trabajos) {
+      toast.error("Completá al menos la falla reportada o el trabajo realizado");
+      return;
+    }
+    if (tipo === "avance" && !avCanalizacion && !avTendido && !avConectorizacion && !trabajos) {
+      toast.error("Cargá algún avance del día (canalización, tendido, conectorización o trabajos)");
+      return;
+    }
+    if (tipo === "general" && !descripcion && !trabajos) {
       toast.error("Completá descripción o trabajos realizados");
       return;
     }
@@ -170,6 +249,35 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
       return;
     }
 
+    // Campos de plantilla según el tipo (los que no aplican quedan en null)
+    const esActuacion = tipo === "actuacion";
+    const esAvance = tipo === "avance";
+    const camposPlantilla = {
+      tipo,
+      contacto_sitio: contactoSitio || null,
+      materiales_usados: materialesUsados || null,
+      // actuación
+      falla_reportada: esActuacion ? (fallaReportada || null) : null,
+      causa_encontrada: esActuacion ? (causaEncontrada || null) : null,
+      ubicacion_exacta: esActuacion ? (ubicacionExacta || null) : null,
+      pruebas_mediciones: esActuacion ? (pruebasMediciones || null) : null,
+      estado_final: esActuacion ? (estadoFinal || null) : null,
+      foto_antes: esActuacion ? fotoAntes : false,
+      foto_despues: esActuacion ? fotoDespues : false,
+      foto_etiquetas: esActuacion ? fotoEtiquetas : false,
+      // avance
+      sector: esAvance ? (sector || null) : null,
+      avance_canalizacion: esAvance ? (avCanalizacion || null) : null,
+      avance_tendido: esAvance ? (avTendido || null) : null,
+      avance_conectorizacion: esAvance ? (avConectorizacion || null) : null,
+      pct_avance: esAvance && pctAvance.trim() !== "" ? Number(pctAvance) : null,
+      cambios_plano: esAvance ? (cambiosPlano || null) : null,
+      demoras_impedimentos: esAvance ? (demoras || null) : null,
+      faltantes_urgentes: esAvance ? (faltantes || null) : null,
+      objetivo_manana: esAvance ? (objetivoManana || null) : null,
+      sector_limpio: esAvance ? sectorLimpio : null,
+    };
+
     try {
       let reporteId: string;
       if (isEdit && reporte) {
@@ -184,6 +292,7 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
             pendientes: pendientes || null,
             hora_entrada: horaEntrada,
             hora_salida: horaSalida,
+            ...camposPlantilla,
           },
         });
         reporteId = reporte.id;
@@ -203,6 +312,7 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
           hora_entrada: horaEntrada,
           hora_salida: horaSalida,
           fotos: fotos.length > 0 ? fotos : undefined,
+          ...camposPlantilla,
         });
         reporteId = rep.id;
         toast.success(`Reporte ${rep.reporte_id} creado${fotos.length > 0 ? ` con ${fotos.length} fotos` : ""}`);
@@ -214,6 +324,24 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
         await supabase.from("reporte_tecnicos").insert(
           asistentes.map(tid => ({ reporte_id: reporteId, tecnico_id: tid }))
         );
+      }
+
+      // Crear pendiente si se marcó (solo al crear el reporte)
+      if (!isEdit && dejarPendiente && pendDescripcion.trim()) {
+        try {
+          await crearPendiente.mutateAsync({
+            reporte_id: reporteId,
+            obra_id: obraId,
+            tipo_pedido: pendTipo,
+            descripcion: pendDescripcion.trim(),
+            responsable_id: pendResponsable || null,
+            prioridad: "urgente",
+            vence_el: pendVence || null,
+          });
+          toast.success("Pendiente registrado en el tablero");
+        } catch (ep: any) {
+          toast.error("El reporte se guardó, pero el pendiente no: " + ep.message);
+        }
       }
 
       onOpenChange(false);
@@ -267,37 +395,199 @@ export function ReporteDialog({ open, onOpenChange, obraIdFijo, reporte }: Props
                     </div>
                   </div>
 
+                  {/* Tipo de reporte (plantilla) */}
                   <div className="space-y-2">
-                    <Label>Descripción general</Label>
-                    <Textarea
-                      rows={3}
-                      placeholder="Resumen del día..."
-                      value={descripcion}
-                      onChange={(e) => setDescripcion(e.target.value)}
-                    />
+                    <Label>Tipo de reporte *</Label>
+                    <Select value={tipo} onValueChange={(v) => setTipo(v as TipoReporte)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="actuacion">🔧 Actuación técnica (visita / reparación)</SelectItem>
+                        <SelectItem value="avance">🏗️ Avance de obra (parte diario)</SelectItem>
+                        {tipo === "general" && <SelectItem value="general">Reporte general (formato anterior)</SelectItem>}
+                      </SelectContent>
+                    </Select>
                   </div>
+
+                  {/* Contacto en sitio (común a actuación y avance) */}
+                  {tipo !== "general" && (
+                    <div className="space-y-2">
+                      <Label>Contacto en sitio</Label>
+                      <Input
+                        placeholder="Nombre de quien recibe / coordina en el lugar"
+                        value={contactoSitio}
+                        onChange={(e) => setContactoSitio(e.target.value)}
+                      />
+                    </div>
+                  )}
                 </Seccion>
 
                 <Seccion icono={Wrench} titulo="Detalle del trabajo">
-                  <div className="space-y-2">
-                    <Label>Trabajos realizados</Label>
-                    <Textarea
-                      rows={6}
-                      placeholder="• Tendido de fibra X metros&#10;• Fusión de Y empalmes..."
-                      value={trabajos}
-                      onChange={(e) => setTrabajos(e.target.value)}
-                    />
-                  </div>
+                  {/* ====== PLANTILLA: ACTUACIÓN TÉCNICA ====== */}
+                  {tipo === "actuacion" && (
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label>⚠️ Falla reportada</Label>
+                        <Textarea rows={2} placeholder="Qué reportó el cliente..." value={fallaReportada} onChange={(e) => setFallaReportada(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>🔍 Causa encontrada</Label>
+                        <Textarea rows={2} placeholder="Diagnóstico / origen del problema..." value={causaEncontrada} onChange={(e) => setCausaEncontrada(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>🛠️ Trabajo realizado</Label>
+                        <Textarea rows={3} placeholder="Qué se hizo para resolver..." value={trabajos} onChange={(e) => setTrabajos(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>📍 Ubicación exacta</Label>
+                        <Input placeholder="Rack / Patchera / Puesto / Cámara" value={ubicacionExacta} onChange={(e) => setUbicacionExacta(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>📦 Materiales usados</Label>
+                        <Textarea rows={2} placeholder="Materiales empleados..." value={materialesUsados} onChange={(e) => setMaterialesUsados(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>✅ Pruebas / Mediciones</Label>
+                        <Textarea rows={2} placeholder="Link, dBm, certificación, ping..." value={pruebasMediciones} onChange={(e) => setPruebasMediciones(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>📌 Estado final</Label>
+                        <Select value={estadoFinal || "sin"} onValueChange={(v) => setEstadoFinal(v === "sin" ? "" : v as EstadoFinalReporte)}>
+                          <SelectTrigger><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="sin">— Sin definir —</SelectItem>
+                            <SelectItem value="resuelto">Resuelto 100%</SelectItem>
+                            <SelectItem value="provisorio">Provisorio</SelectItem>
+                            <SelectItem value="pendiente">Pendiente</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>📸 Fotos adjuntas</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {([["Antes", fotoAntes, setFotoAntes], ["Después", fotoDespues, setFotoDespues], ["Etiquetas", fotoEtiquetas, setFotoEtiquetas]] as const).map(([lbl, val, set]) => (
+                            <button key={lbl} type="button" onClick={() => (set as any)(!val)}
+                              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${val ? "bg-primary text-primary-foreground border-primary" : "bg-background text-muted-foreground border-input hover:border-primary/40"}`}>
+                              {val ? "✓ " : ""}{lbl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>💡 Observaciones / Pendientes</Label>
+                        <Textarea rows={2} placeholder="Observaciones o pendientes..." value={pendientes} onChange={(e) => setPendientes(e.target.value)} />
+                      </div>
+                    </div>
+                  )}
 
-                  <div className="space-y-2">
-                    <Label>Observaciones / Pendientes / Próximos pasos</Label>
-                    <Textarea
-                      rows={4}
-                      placeholder="Tareas pendientes para próxima visita..."
-                      value={pendientes}
-                      onChange={(e) => setPendientes(e.target.value)}
-                    />
-                  </div>
+                  {/* ====== PLANTILLA: AVANCE DE OBRA ====== */}
+                  {tipo === "avance" && (
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <Label>🏢 Sector</Label>
+                        <Input placeholder="Obra / sector del día" value={sector} onChange={(e) => setSector(e.target.value)} />
+                      </div>
+                      <div className="text-xs font-semibold text-primary pt-1">📈 Avance del día</div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-2">
+                          <Label>Canalización</Label>
+                          <Input placeholder="mts y tipo" value={avCanalizacion} onChange={(e) => setAvCanalizacion(e.target.value)} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Tendido</Label>
+                          <Input placeholder="mts / tiradas UTP o FO" value={avTendido} onChange={(e) => setAvTendido(e.target.value)} />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Conectorización / Montaje</Label>
+                        <Input placeholder="puestos, fusiones, racks, cámaras" value={avConectorizacion} onChange={(e) => setAvConectorizacion(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>% Avance estimado del sector</Label>
+                        <Input type="number" min="0" max="100" placeholder="0 - 100" value={pctAvance} onChange={(e) => setPctAvance(e.target.value)} />
+                      </div>
+                      <div className="text-xs font-semibold text-primary pt-1">🚧 Desvíos y bloqueos</div>
+                      <div className="space-y-2">
+                        <Label>Cambios s/plano</Label>
+                        <Textarea rows={2} placeholder="Aclarar si aprobó DO..." value={cambiosPlano} onChange={(e) => setCambiosPlano(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Demoras / Impedimentos</Label>
+                        <Textarea rows={2} placeholder="Sin luz, acceso cerrado, otros gremios..." value={demoras} onChange={(e) => setDemoras(e.target.value)} />
+                      </div>
+                      <div className="text-xs font-semibold text-primary pt-1">📦 Materiales y próxima jornada</div>
+                      <div className="space-y-2">
+                        <Label>Consumo relevante hoy</Label>
+                        <Textarea rows={2} placeholder="Materiales consumidos hoy..." value={materialesUsados} onChange={(e) => setMaterialesUsados(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Faltantes urgentes (48 hs)</Label>
+                        <Textarea rows={2} placeholder="Qué falta para no frenar..." value={faltantes} onChange={(e) => setFaltantes(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Objetivo de mañana</Label>
+                        <Textarea rows={2} placeholder="Meta para la próxima jornada..." value={objetivoManana} onChange={(e) => setObjetivoManana(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>🧹 Sector limpio y acopiado</Label>
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => setSectorLimpio(true)}
+                            className={`px-4 py-1.5 rounded-full text-xs font-medium border ${sectorLimpio === true ? "bg-success text-success-foreground border-success" : "bg-background text-muted-foreground border-input hover:border-primary/40"}`}>Sí</button>
+                          <button type="button" onClick={() => setSectorLimpio(false)}
+                            className={`px-4 py-1.5 rounded-full text-xs font-medium border ${sectorLimpio === false ? "bg-destructive text-destructive-foreground border-destructive" : "bg-background text-muted-foreground border-input hover:border-primary/40"}`}>No</button>
+                        </div>
+                      </div>
+
+                      {/* Dejar un pendiente a un responsable (nace del reporte) */}
+                      <BloquePendiente
+                        activo={dejarPendiente}
+                        onToggle={(v) => {
+                          setDejarPendiente(v);
+                          if (v && !pendDescripcion) setPendDescripcion(faltantes || "");
+                        }}
+                        tipo={pendTipo} setTipo={setPendTipo}
+                        descripcion={pendDescripcion} setDescripcion={setPendDescripcion}
+                        responsable={pendResponsable} setResponsable={setPendResponsable}
+                        vence={pendVence} setVence={setPendVence}
+                        usuarios={todosUsuarios}
+                      />
+                    </div>
+                  )}
+
+                  {/* Pendiente también disponible en actuación técnica */}
+                  {tipo === "actuacion" && (
+                    <div className="space-y-4">
+                      <BloquePendiente
+                        activo={dejarPendiente}
+                        onToggle={(v) => {
+                          setDejarPendiente(v);
+                          if (v && !pendDescripcion) setPendDescripcion(pendientes || "");
+                        }}
+                        tipo={pendTipo} setTipo={setPendTipo}
+                        descripcion={pendDescripcion} setDescripcion={setPendDescripcion}
+                        responsable={pendResponsable} setResponsable={setPendResponsable}
+                        vence={pendVence} setVence={setPendVence}
+                        usuarios={todosUsuarios}
+                      />
+                    </div>
+                  )}
+
+                  {/* ====== REPORTE GENERAL (formato anterior) ====== */}
+                  {tipo === "general" && (
+                    <>
+                      <div className="space-y-2">
+                        <Label>Descripción general</Label>
+                        <Textarea rows={2} placeholder="Resumen del día..." value={descripcion} onChange={(e) => setDescripcion(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Trabajos realizados</Label>
+                        <Textarea rows={3} placeholder="• Tendido de fibra X metros&#10;• Fusión de Y empalmes..." value={trabajos} onChange={(e) => setTrabajos(e.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Observaciones / Pendientes / Próximos pasos</Label>
+                        <Textarea rows={2} placeholder="Tareas pendientes para próxima visita..." value={pendientes} onChange={(e) => setPendientes(e.target.value)} />
+                      </div>
+                    </>
+                  )}
                 </Seccion>
               </div>
 
@@ -521,5 +811,78 @@ function Seccion({
       </h3>
       {children}
     </section>
+  );
+}
+
+// ===== Bloque reutilizable: dejar un pendiente a un responsable =====
+function BloquePendiente(props: {
+  activo: boolean;
+  onToggle: (v: boolean) => void;
+  tipo: TipoPedidoPendiente;
+  setTipo: (v: TipoPedidoPendiente) => void;
+  descripcion: string;
+  setDescripcion: (v: string) => void;
+  responsable: string;
+  setResponsable: (v: string) => void;
+  vence: string;
+  setVence: (v: string) => void;
+  usuarios: { id: string; nombre: string; area: string }[];
+}) {
+  const { activo, onToggle, tipo, setTipo, descripcion, setDescripcion, responsable, setResponsable, vence, setVence, usuarios } = props;
+  return (
+    <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 space-y-3">
+      <button
+        type="button"
+        onClick={() => onToggle(!activo)}
+        className="flex items-center gap-2 text-sm font-medium"
+      >
+        <span className={`h-4 w-4 rounded border flex items-center justify-center text-[10px] ${activo ? "bg-warning text-warning-foreground border-warning" : "border-input"}`}>
+          {activo ? "✓" : ""}
+        </span>
+        🔔 Dejar un pendiente a un responsable
+      </button>
+
+      {activo && (
+        <div className="space-y-3 pt-1">
+          <p className="text-[11px] text-muted-foreground">
+            Queda registrado como pendiente. Dirección y el responsable lo ven en el tablero de Pendientes, y se puede agendar en Calendar.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Tipo de pedido</Label>
+              <Select value={tipo} onValueChange={(v) => setTipo(v as TipoPedidoPendiente)}>
+                <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="material">📦 Falta material</SelectItem>
+                  <SelectItem value="asistencia">🛟 Asistencia remota</SelectItem>
+                  <SelectItem value="reparacion">🔧 Reparación / 3ro</SelectItem>
+                  <SelectItem value="otro">📝 Otro</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Responsable</Label>
+              <Select value={responsable || "sin"} onValueChange={(v) => setResponsable(v === "sin" ? "" : v)}>
+                <SelectTrigger className="h-9"><SelectValue placeholder="¿A quién?" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="sin">— Sin asignar —</SelectItem>
+                  {usuarios.map(u => (
+                    <SelectItem key={u.id} value={u.id}>{u.nombre} ({u.area})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">¿Qué se necesita?</Label>
+            <Textarea rows={2} placeholder="Ej: 2 cajas de UTP Cat6 para no frenar el tendido..." value={descripcion} onChange={(e) => setDescripcion(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Vence el</Label>
+            <Input type="date" value={vence} onChange={(e) => setVence(e.target.value)} className="h-9" />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

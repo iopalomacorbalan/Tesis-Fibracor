@@ -93,14 +93,20 @@ export async function generarPdfRemito(args: {
       3: { cellWidth: 18, halign: "right" },
       4: { cellWidth: 14, halign: "center" },
     },
-    body: items.map((it, idx) => [
-      String(idx + 1),
-      (it as any).item?.item_id ?? "—",
-      (it as any).item?.descripcion ?? it.descripcion_libre ?? "—",
-      fmtNumber(it.cantidad, 2),
-      (it as any).item?.unidad ?? it.unidad ?? "ud.",
-      it.observaciones ?? "",
-    ]),
+    body: items.map((it, idx) => {
+      const sku = (it as any).item?.sku as string | undefined;
+      const marca = (it as any).item?.marca as string | undefined;
+      const desc = (it as any).item?.descripcion ?? it.descripcion_libre ?? "—";
+      const meta = [marca ? `Marca: ${marca}` : null, sku ? `SKU: ${sku}` : null].filter(Boolean).join("  ·  ");
+      return [
+        String(idx + 1),
+        (it as any).item?.item_id ?? "—",
+        meta ? `${desc}\n${meta}` : desc,
+        fmtNumber(it.cantidad, 2),
+        (it as any).item?.unidad ?? it.unidad ?? "ud.",
+        it.observaciones ?? "",
+      ];
+    }),
     margin: { left: PAGE.margin, right: PAGE.margin },
   });
 

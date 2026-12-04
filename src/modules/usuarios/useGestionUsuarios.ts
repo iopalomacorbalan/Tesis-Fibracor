@@ -49,6 +49,7 @@ export type CrearUsuarioInput = {
   password: string;
   area: UserArea;
   telefono?: string;
+  email_calendar?: string | null;
   modulos_custom?: PermisosCustom | null;
 };
 
@@ -65,6 +66,7 @@ export type EditarUsuarioInput = {
   nombre?: string;
   area?: UserArea;
   telefono?: string;
+  email_calendar?: string | null;
   activo?: boolean;
   modulos_custom?: PermisosCustom | null;
 };

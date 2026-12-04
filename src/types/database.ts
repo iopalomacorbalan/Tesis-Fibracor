@@ -30,6 +30,7 @@ export interface Usuario {
   user_id: string;
   nombre: string;
   email: string;
+  email_calendar: string | null;        // email real para invitaciones de Calendar; null = usa email
   telefono: string | null;
   area: UserArea;
   rol: string | null;
@@ -89,9 +90,13 @@ export interface Inventario {
   stock_minimo: number;
   numero_serie: string | null;
   codigo_barras: string | null;
+  marca: string | null;                 // marca / fabricante (p. ej. Fujikura, Panduit)
+  sku: string | null;                   // código alternativo / SKU (fabricante o proveedor)
+  ficha_tecnica_url: string | null;     // link a la ficha técnica / página oficial
   proveedor_principal_id: string | null;
   precio_costo: number;
   precio_lista: number;
+  moneda_costo: "ARS" | "USD";          // moneda en que están cargados los precios de este producto
   ubicacion_fisica: string | null;
   activo: boolean;
   created_at: string;
@@ -257,17 +262,71 @@ export interface CompraConRelaciones extends Compra {
   items?: CompraItemConRelaciones[];
 }
 
+// ====== PENDIENTES / URGENTES ======
+export type TipoPedidoPendiente = "material" | "asistencia" | "reparacion" | "otro";
+export type PrioridadPendiente = "normal" | "urgente";
+export type EstadoPendiente = "abierto" | "resuelto" | "cancelado";
+
+export interface Pendiente {
+  id: string;
+  reporte_id: string | null;
+  obra_id: string | null;
+  tipo_pedido: TipoPedidoPendiente;
+  descripcion: string;
+  responsable_id: string | null;
+  prioridad: PrioridadPendiente;
+  vence_el: string | null;          // fecha (ej. +48hs)
+  estado: EstadoPendiente;
+  resuelto_at: string | null;
+  creado_por: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PendienteConRelaciones extends Pendiente {
+  obra?: Obra | null;
+  responsable?: Usuario | null;
+  creador?: Usuario | null;
+}
+
+export type TipoReporte = "general" | "actuacion" | "avance";
+export type EstadoFinalReporte = "resuelto" | "provisorio" | "pendiente";
+
 export interface Reporte {
   id: string;
   reporte_id: string;
   obra_id: string;
   tecnico_id: string | null;
   fecha: string;
+  tipo: TipoReporte;                 // plantilla del reporte
   descripcion: string | null;
   trabajos_realizados: string | null;
   pendientes: string | null;
   hora_entrada: string | null;  // formato "HH:MM:SS"
   hora_salida: string | null;
+  // Comunes nuevas
+  contacto_sitio: string | null;
+  materiales_usados: string | null;
+  // Actuación técnica
+  falla_reportada: string | null;
+  causa_encontrada: string | null;
+  ubicacion_exacta: string | null;
+  pruebas_mediciones: string | null;
+  estado_final: EstadoFinalReporte | null;
+  foto_antes: boolean;
+  foto_despues: boolean;
+  foto_etiquetas: boolean;
+  // Avance de obra
+  sector: string | null;
+  avance_canalizacion: string | null;
+  avance_tendido: string | null;
+  avance_conectorizacion: string | null;
+  pct_avance: number | null;
+  cambios_plano: string | null;
+  demoras_impedimentos: string | null;
+  faltantes_urgentes: string | null;
+  objetivo_manana: string | null;
+  sector_limpio: boolean | null;
   created_at: string;
 }
 

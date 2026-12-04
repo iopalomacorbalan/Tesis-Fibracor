@@ -73,6 +73,8 @@ export default function StockPage() {
         return (
           i.descripcion.toLowerCase().includes(s) ||
           i.item_id.toLowerCase().includes(s) ||
+          (i.marca?.toLowerCase().includes(s) ?? false) ||
+          (i.sku?.toLowerCase().includes(s) ?? false) ||
           (i.numero_serie?.toLowerCase().includes(s) ?? false) ||
           (i.codigo_barras?.toLowerCase().includes(s) ?? false) ||
           (i.ubicacion_fisica?.toLowerCase().includes(s) ?? false)
@@ -336,6 +338,16 @@ function ItemCard({
               <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-semibold border", CATEGORIA_COLORS[item.categoria])}>
                 {item.categoria}
               </span>
+              {item.marca && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-foreground/10 text-foreground border border-foreground/20">
+                  {item.marca}
+                </span>
+              )}
+              {item.moneda_costo === "USD" && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/15 text-primary border border-primary/30">
+                  Costo USD
+                </span>
+              )}
               {item.numero_serie && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-muted text-muted-foreground">
                   S/N: {item.numero_serie}
@@ -350,6 +362,18 @@ function ItemCard({
                 <span className="px-2 py-0.5 rounded-full text-[10px] bg-muted text-muted-foreground font-mono">
                   📷 {item.codigo_barras}
                 </span>
+              )}
+              {item.sku && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] bg-muted text-muted-foreground font-mono">
+                  SKU: {item.sku}
+                </span>
+              )}
+              {item.ficha_tecnica_url && (
+                <a href={item.ficha_tecnica_url} target="_blank" rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="px-2 py-0.5 rounded-full text-[10px] bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20">
+                  🔗 Ficha técnica
+                </a>
               )}
             </div>
 

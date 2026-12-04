@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Briefcase, Package, FileText, ShoppingCart,
-  Users, ClipboardList, LogOut, Wrench, ScrollText, CalendarDays, Clock, Wallet, Images, HardDriveDownload, ShieldCheck, ChevronDown, UserCog, CalendarCheck,
+  Users, ClipboardList, LogOut, Wrench, ScrollText, CalendarDays, Clock, Wallet, Images, HardDriveDownload, ShieldCheck, ChevronDown, UserCog, CalendarCheck, Bell,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { PermisosCustom } from "@/types/database";
@@ -34,6 +34,7 @@ const NAV: NavItem[] = [
   // Proyectos
   { to: "/obras", icon: Briefcase, label: "Obras", group: "Proyectos" },
   { to: "/reportes", icon: FileText, label: "Reportes", group: "Proyectos" },
+  { to: "/pendientes", icon: Bell, label: "Pendientes", group: "Proyectos" },
   { to: "/calendario", icon: CalendarDays, label: "Calendario", group: "Proyectos" },
 
   // Operaciones

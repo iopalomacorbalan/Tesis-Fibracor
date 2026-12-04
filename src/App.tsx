@@ -14,6 +14,7 @@ import SolicitudesPage from "@/modules/solicitudes/SolicitudesPage";
 import MovimientosPage from "@/modules/movimientos/MovimientosPage";
 import ComprasPage from "@/modules/compras/ComprasPage";
 import ReportesPage from "@/modules/reportes/ReportesPage";
+import { UrgentesPage } from "@/modules/pendientes/UrgentesPage";
 import { CalendarioPage } from "@/modules/calendario/CalendarioPage";
 import CrmPage from "@/modules/crm/CrmPage";
 import MisHerramientasPage from "@/modules/mis-herramientas/MisHerramientasPage";
@@ -77,6 +78,7 @@ export default function App() {
             <Route path="/auditoria" element={<ErrorBoundary><AuditoriaPage /></ErrorBoundary>} />
             <Route path="/compras" element={<ErrorBoundary><ComprasPage /></ErrorBoundary>} />
             <Route path="/reportes" element={<ErrorBoundary><ReportesPage /></ErrorBoundary>} />
+            <Route path="/pendientes" element={<ErrorBoundary><UrgentesPage /></ErrorBoundary>} />
             <Route path="/crm" element={<ErrorBoundary><CrmPage /></ErrorBoundary>} />
             <Route path="/remitos" element={<ErrorBoundary><RemitosPage /></ErrorBoundary>} />
             <Route path="*" element={<Placeholder />} />
